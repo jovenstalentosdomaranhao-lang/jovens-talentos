@@ -3,6 +3,8 @@
 Levantamento feito em 20/12/2026. Preços e limites de serviços mudam: confira as
 fontes no fim do documento antes de criar as contas.
 
+**Decisão (20/12/2026): Vercel + Neon, com HTTPS.**
+
 **Resumo da recomendação:** manter o PostgreSQL, usar o **Neon (plano gratuito,
 região São Paulo)** como banco e a **Vercel (plano Hobby)** como hospedagem, e fazer
 o **backup diário com GitHub Actions num repositório PRIVADO**, enviando a cópia
@@ -195,7 +197,15 @@ Os passos marcados **(vocês)** são de criar conta e colar credenciais: só voc
 6. **(vocês)** Fazer o **teste de restauração à mão** (seção 4) e anotar.
 7. **(vocês)** Criar conta na **Vercel**, importar o repositório do GitHub e colar as
    variáveis: `DATABASE_URL` (com pooler), `BETTER_AUTH_SECRET` (novo),
-   `BETTER_AUTH_URL` (o endereço que a Vercel der). Deploy.
+   `BETTER_AUTH_URL` (o endereço que a Vercel der, com `https://`). Deploy.
+   - Marcar as variáveis **só no ambiente "Production"**. Assim as versões de teste
+     (*preview*) que a Vercel cria a cada branch não mexem no banco real.
+   - Em *Settings → Functions*, escolher a região **São Paulo (`gru1`)**, a mesma do
+     Neon. Na região padrão (EUA), cada consulta atravessaria o continente.
+   - **HTTPS:** a Vercel gera e renova o certificado sozinha, no `.vercel.app` e em
+     domínio próprio. O Better Auth liga os cookies seguros porque o `BETTER_AUTH_URL`
+     começa com `https://`. A ligação com o Neon já é criptografada (`sslmode=require`
+     no endereço). Não há nada para configurar à mão.
 8. **Conferir em produção:** login do admin; criar uma conta de tutor e aprovar;
    cadastrar um aluno; criar uma aula e fazer a chamada; baixar um PDF e um Excel;
    ver o histórico.
