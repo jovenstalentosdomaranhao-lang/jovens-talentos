@@ -196,14 +196,14 @@ Os passos marcados **(vocês)** são de criar conta e colar credenciais: só voc
 2. **(vocês)** Comprar o **domínio** no Registro.br (seção 5). Pode ser feito em
    paralelo: o resto não depende dele.
 3. ~~**Neon:** projeto na região São Paulo, ligado ao repositório.~~ **Pronto
-   (20/12/2026).** Projeto `damp-pond-86544504` ("JovensTalentosMaranhão"), região
+   (20/12/2026).** Projeto `orange-mouse-50637075` ("jtm", na conta do projeto), região
    `aws-sa-east-1`, Postgres 18, branch `production`. O `neon init` criou o `neon.ts`
    (com `auth: false`: o Neon Auth fica desligado, quem cuida do login é o Better Auth)
    e o `.neon` (ignorado pelo Git). As credenciais ficam em **`.env.neon`**, também
    ignorado pelo Git: `DATABASE_URL` é o endereço **com pooler** (vai para a Vercel) e
    `DATABASE_URL_UNPOOLED` é o **direto** (migrações e backup). O `.env` continua
    apontando para o Docker, para o seed e o `npm run dev` nunca mexerem na produção.
-   Console: <https://console.neon.tech/app/projects/damp-pond-86544504/>
+   Console: <https://console.neon.tech/app/projects/orange-mouse-50637075/>
 4. ~~**Migrações** no Neon.~~ **Pronto (20/12/2026):** 14 tabelas, 3 views, 3 níveis,
    4 disciplinas e a regra de níveis sobrepostos. Nenhum usuário, nenhum aluno. Para
    migrações futuras (com o endereço direto):
