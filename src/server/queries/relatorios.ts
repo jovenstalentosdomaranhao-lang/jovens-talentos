@@ -48,7 +48,7 @@ export async function notasPeriodo(f: Filtro) {
 
 export async function boletim(alunoId: number) {
   await exigirPapel("verRelatorios");
-  const [aluno] = await linhas<{ nome: string; nivel: number | null; anoEscolar: string; bolsista: boolean; fundacao: string | null }>(sql`
+  const [aluno] = await linhas<{ nome: string; nivel: number | null; anoEscolar: string | null; bolsista: boolean; fundacao: string | null }>(sql`
     select a.nome, (select nivel_id from matricula_nivel m where m.aluno_id = a.id order by inicio desc limit 1) as nivel,
            a.ano_escolar as "anoEscolar", a.bolsista, a.fundacao
     from aluno a where a.id = ${alunoId}`);

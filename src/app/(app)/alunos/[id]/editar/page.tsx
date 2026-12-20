@@ -21,7 +21,7 @@ export default async function EditarAlunoPage({ params }: PageProps<"/alunos/[id
       <p className="mb-1 text-sm text-muted-foreground"><Link href="/alunos" className="underline underline-offset-2">Alunos</Link> / <Link href={`/alunos?id=${a.id}`} className="underline underline-offset-2">{a.nome}</Link> / Editar</p>
       <h1 className="mb-5 text-3xl font-semibold">Editar aluno</h1>
       <Card className="px-5 py-5">
-        <AlunoForm aluno={{ id: a.id, nome: a.nome, anoEscolar: a.anoEscolar as AlunoDados["anoEscolar"], nivel: a.nivel ?? 1, bolsista: a.bolsista, fundacao: a.fundacao }} />
+        <AlunoForm aluno={{ id: a.id, nome: a.nome, anoEscolar: a.anoEscolar as AlunoDados["anoEscolar"] | null, nivel: a.nivel ?? 1, bolsista: a.bolsista, fundacao: a.fundacao }} />
       </Card>
     </div>
   );

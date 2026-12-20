@@ -15,6 +15,13 @@
       "when": 1796244803678,
       "tag": "0001_regras_e_views",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797799528131,
+      "tag": "0002_ano_escolar_opcional",
+      "breakpoints": true
     }
   ]
 }

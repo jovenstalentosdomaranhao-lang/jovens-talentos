@@ -55,7 +55,7 @@ export async function listarAlunos() {
 
 export async function detalheAluno(id: number) {
   await exigirPapel("verRelatorios");
-  const [a] = await linhas<AlunoLinha & { anoEscolar: string; fundacao: string | null; presencas: number; aulas: number; motivoSaida: string | null; dataSaida: string | null }>(sql`
+  const [a] = await linhas<AlunoLinha & { anoEscolar: string | null; fundacao: string | null; presencas: number; aulas: number; motivoSaida: string | null; dataSaida: string | null }>(sql`
     select a.id, a.nome, a.ano_escolar as "anoEscolar", a.fundacao, m.nivel_id as nivel, a.bolsista, a.situacao,
            a.motivo_saida as "motivoSaida", a.data_saida::text as "dataSaida",
            (select avg(presente)::float from v_frequencia_aluno f where f.aluno_id = a.id) as frequencia,

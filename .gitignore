@@ -46,3 +46,8 @@ next-env.d.ts
 chave-backup*
 *.dump
 *.dump.*
+
+# Planilhas com dados reais de alunos nunca entram no Git
+*.xlsx
+*.xls
+*.csv

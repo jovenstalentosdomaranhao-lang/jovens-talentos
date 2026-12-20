@@ -83,7 +83,8 @@ export const disciplina = pgTable("disciplina", {
 export const aluno = pgTable("aluno", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   nome: text("nome").notNull(),
-  anoEscolar: anoEscolar("ano_escolar").notNull(),
+  // Pode ficar vazio só em alunos importados de planilha; as telas exigem o ano ao cadastrar e ao editar.
+  anoEscolar: anoEscolar("ano_escolar"),
   bolsista: boolean("bolsista").notNull().default(false),
   fundacao: text("fundacao"),
   situacao: situacaoAluno("situacao").notNull().default("ativo"),

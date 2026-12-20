@@ -29,7 +29,7 @@ SQLite ou planilha dá mais trabalho e não deixa o backup mais seguro.
 
 | # | O que falta | Onde está | O que fazer |
 |---|---|---|---|
-| 6 | **Importação dos dados reais** (RF21) não existe | `scripts/importar-dados.ts` (a criar) | A planilha real (`../PLANILHA/`, 31 linhas e 38 colunas no Nível 1) tem nomes de menores de idade: o script lê o arquivo de fora do repositório e grava no banco; o arquivo **nunca** entra no Git. Alternativa para hoje: o coordenador cadastra os ~50 alunos pela tela. |
+| 6 | ~~**Importação dos dados reais** (RF21)~~ | `scripts/importar-alunos.ts` (`npm run db:importar`) | Lê a planilha da coordenação **de fora do repositório**, confere tudo sem gravar e só grava com `--gravar`, numa transação, registrando no histórico o administrador indicado. Não mostra nomes na tela. O ano escolar fica vazio e é preenchido depois, na tela Editar. |
 | 7 | ~~Esqueci a senha~~ **Pronto** | `src/components/admin/usuario-acoes.tsx`, `redefinirSenha` em `src/server/actions/escola.ts` | Botão "Redefinir senha" na tela de usuários: o admin digita uma senha nova e a passa para a pessoa. As sessões abertas dela são encerradas, e o histórico registra a troca sem guardar a senha. |
 | 8 | ~~Conexão em serverless~~ **Pronto** | `src/server/db/index.ts` | `Pool` com no máximo 5 conexões em produção e fechamento das conexões paradas em 10 s. Na Vercel, a `DATABASE_URL` precisa ser o endereço **com pooler** do Neon (`...-pooler...`). |
 | 9 | **Limite de tentativas de login** em memória | `src/server/auth.ts` (`rateLimit`) | Em serverless cada instância tem sua contagem; continua funcionando, só fica mais fraco. Opcional: `rateLimit: { storage: "database", ... }` (exige uma tabela nova via migração). Com poucos usuários, pode ficar para depois. |

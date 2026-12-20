@@ -62,7 +62,7 @@ export function pdfListaFrequencia(aulas: AulaLista[], emitido: string) {
 }
 
 export type Boletim = {
-  aluno: { nome: string; nivel: number | null; anoEscolar: string; bolsista: boolean; fundacao: string | null };
+  aluno: { nome: string; nivel: number | null; anoEscolar: string | null; bolsista: boolean; fundacao: string | null };
   frequencia: { disciplina: string; presencas: number; aulas: number; taxa: number | null }[];
   simulados: { data: string; status: string; pontos: (number | null)[]; total: number; nota: number }[];
 };

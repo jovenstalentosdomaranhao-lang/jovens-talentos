@@ -13,14 +13,14 @@ import { useAcao } from "@/hooks/use-acao";
 import { criarAluno, editarAluno } from "@/server/actions/escola";
 import { ANOS, alunoSchema, type AlunoDados } from "@/lib/validations/escola";
 
-type Existente = { id: number; nome: string; anoEscolar: AlunoDados["anoEscolar"]; nivel: number; bolsista: boolean; fundacao: string | null };
+type Existente = { id: number; nome: string; anoEscolar: AlunoDados["anoEscolar"] | null; nivel: number; bolsista: boolean; fundacao: string | null };
 
 // Cadastro (sem `aluno`) e edição (com `aluno`). O nível muda pela ficha, para guardar o período.
 export function AlunoForm({ aluno }: { aluno?: Existente }) {
   const router = useRouter();
   const { register, handleSubmit, control, setValue, formState: { errors } } = useForm<z.input<typeof alunoSchema>, unknown, AlunoDados>({
     resolver: zodResolver(alunoSchema), defaultValues: aluno
-      ? { nome: aluno.nome, anoEscolar: aluno.anoEscolar, nivelId: aluno.nivel, bolsista: aluno.bolsista, fundacao: aluno.fundacao ?? "" }
+      ? { nome: aluno.nome, anoEscolar: aluno.anoEscolar ?? undefined, nivelId: aluno.nivel, bolsista: aluno.bolsista, fundacao: aluno.fundacao ?? "" }
       : { bolsista: false },
   });
   const { pendente, executar } = useAcao();

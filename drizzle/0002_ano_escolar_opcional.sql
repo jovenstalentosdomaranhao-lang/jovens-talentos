@@ -1,0 +1,1 @@
+ALTER TABLE "aluno" ALTER COLUMN "ano_escolar" DROP NOT NULL;
