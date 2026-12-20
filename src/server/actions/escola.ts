@@ -2,8 +2,9 @@
 
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { auth } from "../auth";
 import { db } from "../db";
-import { aluno, aula, matriculaNivel, pontuacaoQuestao, presenca, resultado, session, simulado, user } from "../db/schema";
+import { account, aluno, aula, matriculaNivel, pontuacaoQuestao, presenca, resultado, session, simulado, user } from "../db/schema";
 import { registrar } from "../historico";
 import { errosDeCampo, type Resultado } from "../resultado";
 import { exigirPapel, SemPermissao } from "../sessao";
@@ -13,6 +14,7 @@ import {
   alunoEdicaoSchema, alunoSchema, aulaSchema, chamadaSchema, desligarSchema, mudarNivelSchema, notasSchema, simuladoSchema,
   type AlunoDados, type AlunoEdicaoDados, type AulaDados, type DesligarDados, type MudarNivelDados, type NotasDados, type SimuladoDados,
 } from "@/lib/validations/escola";
+import { redefinirSenhaSchema, type RedefinirSenhaDados } from "@/lib/validations/auth";
 
 // Cada Server Action: 1) confere papel  2) valida com Zod  3) grava numa transação
 // junto com o histórico  4) revalida as páginas afetadas.
@@ -161,6 +163,31 @@ export async function alternarBloqueio(userId: string, bloquear: boolean): Promi
     });
     revalidatePath("/admin/usuarios");
     return { ok: true as const, mensagem: bloquear ? "Usuário desativado. As sessões abertas foram encerradas." : "Usuário reativado." };
+  });
+}
+
+// Senha esquecida: o administrador define uma senha nova e passa para a pessoa.
+// As sessões abertas da conta são encerradas. O histórico registra só o fato, nunca a senha.
+export async function redefinirSenha(userId: string, dados: RedefinirSenhaDados): Promise<Resultado> {
+  return protegida(async () => {
+    const u = await exigirPapel("gerenciarUsuarios");
+    if (userId === u.id) return { ok: false as const, erro: "Use outra conta de administrador para redefinir a sua própria senha." };
+    const v = redefinirSenhaSchema.safeParse(dados);
+    if (!v.success) return errosDeCampo(v.error);
+    const [alvo] = await db.select({ name: user.name, role: user.role }).from(user).where(eq(user.id, userId));
+    if (!alvo) return { ok: false as const, erro: "Conta não encontrada." };
+    if (alvo.role === "pendente") return { ok: false as const, erro: "Aprove ou recuse a conta pendente antes de mexer na senha." };
+    const hash = await (await auth.$context).password.hash(v.data.senha); // mesmo formato que o Better Auth usa no login
+    const trocou = await db.transaction(async (tx) => {
+      const linhas = await tx.update(account).set({ password: hash, updatedAt: new Date() })
+        .where(and(eq(account.userId, userId), eq(account.providerId, "credential"))).returning({ id: account.id });
+      if (linhas.length === 0) return false;
+      await tx.delete(session).where(eq(session.userId, userId));
+      await registrar(tx, { tabela: "user", registroId: userId, acao: "alterar", depois: { senha: "redefinida pelo administrador" }, userId: u.id });
+      return true;
+    });
+    if (!trocou) return { ok: false as const, erro: "Esta conta não tem senha cadastrada." };
+    return { ok: true as const, mensagem: `Senha de ${alvo.name} redefinida. Passe a senha nova para a pessoa.` };
   });
 }
 

@@ -66,7 +66,7 @@ src/
 │  │  ├─ notas/          simulados: criar, editar, excluir; [id] = lançar as notas
 │  │  ├─ alunos/         lista, busca, filtros e ficha; novo e [id]/editar (só admin)
 │  │  ├─ relatorios/     turma, período e download dos arquivos
-│  │  └─ admin/          usuarios (aprovar, papel, desativar) e historico (só admin)
+│  │  └─ admin/          usuarios (aprovar, papel, desativar, redefinir senha) e historico (só admin)
 │  └─ api/
 │     ├─ auth/[...all]/  Route Handler do Better Auth
 │     └─ relatorios/[tipo]/ Route Handler dos PDFs e planilhas
@@ -96,7 +96,7 @@ tests/                   testes com Vitest
 
 1. Qualquer pessoa cria conta em `/cadastro`. O plugin `admin` cria a conta com o papel `pendente`.
 2. A conta pendente só vê `/aguardando-aprovacao`.
-3. O administrador aprova em `/admin/usuarios` como `tutor` ou `admin`. Desativar encerra as sessões abertas.
+3. O administrador aprova em `/admin/usuarios` como `tutor` ou `admin`. Desativar encerra as sessões abertas. Se alguém esquecer a senha, o administrador define uma nova em "Redefinir senha" (também encerra as sessões).
 
 Três camadas: o `proxy.ts` confere se existe cookie; o layout `(app)` lê a sessão e barra a conta pendente; `exigirPapel()` em cada query e Server Action é a verificação que vale. A tabela de permissões fica em `src/lib/permissoes.ts`.
 
@@ -104,7 +104,7 @@ Três camadas: o `proxy.ts` confere se existe cookie; o layout `(app)` lê a ses
 
 | Módulo | O que faz | Quem |
 | --- | --- | --- |
-| Acesso | Cadastro, login, logout, conta pendente, aprovação com papel e desativação | Todos / Admin |
+| Acesso | Cadastro, login, logout, conta pendente, aprovação com papel, desativação e redefinição de senha | Todos / Admin |
 | Chamada | Criar, editar e excluir aula (só sem chamada); marcar P ou F de todos numa tela; corrigir | Tutor e Admin |
 | Notas | Criar, editar e excluir simulado (só sem notas); lançar as 4 questões com a nota calculada na hora | Tutor e Admin (corrigir: Admin) |
 | Alunos | Listar, buscar e filtrar; ficha com frequência, média e áreas; cadastrar, editar, mudar de nível, desligar e reativar | Ver: todos · Alterar: Admin |
@@ -218,13 +218,14 @@ flowchart LR
     UC15(Aprovar ou recusar conta)
     UC16(Desativar e reativar usuário)
     UC17(Consultar o histórico)
+    UC18(Redefinir senha de usuário)
   end
 
   V --- UC1
   V --- UC2
   P --- UC3
   T --- UC2 & UC4 & UC5 & UC6 & UC7 & UC8 & UC9 & UC10
-  A --- UC11 & UC12 & UC13 & UC14 & UC15 & UC16 & UC17
+  A --- UC11 & UC12 & UC13 & UC14 & UC15 & UC16 & UC17 & UC18
   A -. herda tudo do .-> T
 ```
 
@@ -234,6 +235,7 @@ flowchart LR
 | Entrar e sair | Todos | `/login`, menu | `entrar`, `sair` |
 | Aprovar ou recusar conta | Admin | `/admin/usuarios` | `definirPapel`, `recusarConta` |
 | Desativar e reativar usuário | Admin | `/admin/usuarios` | `alternarBloqueio` |
+| Redefinir senha de usuário | Admin | `/admin/usuarios` | `redefinirSenha` |
 | Criar, editar e excluir aula | Tutor | `/chamada` | `criarAula`, `editarAula`, `excluirAula` |
 | Fazer e corrigir a chamada | Tutor | `/chamada/[id]` | `salvarChamada` |
 | Criar, editar e excluir simulado | Tutor | `/notas` | `criarSimulado`, `editarSimulado`, `excluirSimulado` |

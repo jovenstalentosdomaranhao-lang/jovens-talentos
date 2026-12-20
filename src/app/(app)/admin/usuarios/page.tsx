@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { AcessoRestrito, Cabecalho } from "@/components/cabecalho";
-import { AprovarConta, BloqueioConta } from "@/components/admin/usuario-acoes";
+import { AprovarConta, BloqueioConta, RedefinirSenha } from "@/components/admin/usuario-acoes";
 import { exigirUsuario } from "@/server/sessao";
 import { listarUsuarios } from "@/server/queries/escola";
 import { pode } from "@/lib/permissoes";
@@ -27,7 +27,12 @@ export default async function UsuariosPage() {
                 <p className="truncate text-sm text-muted-foreground">{u.email}</p>
               </div>
               {u.banned ? <Badge variant="destructive">Desativado</Badge> : <Badge variant={u.papel === "pendente" ? "outline" : "secondary"}>{PAPEL[u.papel]}</Badge>}
-              {u.papel === "pendente" ? <AprovarConta userId={u.id} nome={u.nome} email={u.email} /> : u.id !== eu.id && <BloqueioConta userId={u.id} bloqueado={u.banned} />}
+              {u.papel === "pendente" ? <AprovarConta userId={u.id} nome={u.nome} email={u.email} /> : u.id !== eu.id && (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <RedefinirSenha userId={u.id} nome={u.nome} />
+                  <BloqueioConta userId={u.id} bloqueado={u.banned} />
+                </div>
+              )}
             </li>
           ))}
         </ul>

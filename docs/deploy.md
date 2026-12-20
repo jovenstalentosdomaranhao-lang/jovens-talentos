@@ -20,8 +20,8 @@ e não deixa o backup mais seguro.
 
 | # | O que falta | Onde está | O que fazer |
 |---|---|---|---|
-| 1 | **Backup automático** não existe | — | Criar o fluxo da seção 4 (pg_dump diário → R2) **antes** de digitar o primeiro dado real. |
-| 2 | **Teste de restauração** não existe | — | Script que baixa o último backup, restaura num Postgres vazio e confere as contagens. |
+| 1 | ~~Backup automático~~ **Pronto** | `ops/backup/workflows/backup.yml` | Backup diário criptografado para o R2, rodando num repositório privado. Falta só configurar (seção 4). Precisa existir **antes** de digitar o primeiro dado real. |
+| 2 | ~~Teste de restauração~~ **Pronto** | `ops/backup/workflows/teste-restauracao.yml`, `ops/backup/restaurar-local.sh` | Automático toda segunda-feira, e também à mão. O script local foi testado com o banco de desenvolvimento. |
 | 3 | **Variáveis de produção** | `.env.example` | `DATABASE_URL` (endereço do Neon **com pooler**), `BETTER_AUTH_SECRET` (novo, gerado com `openssl rand -base64 32`, nunca o do `.env` local), `BETTER_AUTH_URL` (o endereço público, ex.: `https://jovens-talentos.vercel.app`). |
 | 4 | **Migrações** no banco novo | `drizzle/0000_estrutura.sql`, `drizzle/0001_regras_e_views.sql` | Rodar `npm run db:migrate` uma vez apontando para o Neon (endereço **direto**, sem pooler). A 0001 cria a extensão `btree_gist`; o Neon a oferece, mas confira com `select * from pg_available_extensions where name = 'btree_gist'`. |
 | 5 | **Primeiro Administrador** | — | Toda conta nova nasce pendente e só um admin aprova; o banco novo não tem nenhum. **O seed NÃO roda em produção** (ele cria contas de teste com `senha123` e 24 alunos fictícios). Decisão: o coordenador se cadastra pelo site e uma vez só, no editor SQL do Neon, roda `update "user" set role = 'admin' where email = '<e-mail dele>';`. A senha é digitada só por ele. |
@@ -31,8 +31,8 @@ e não deixa o backup mais seguro.
 | # | O que falta | Onde está | O que fazer |
 |---|---|---|---|
 | 6 | **Importação dos dados reais** (RF21) não existe | `scripts/importar-dados.ts` (a criar) | A planilha real (`../PLANILHA/`, 31 linhas e 38 colunas no Nível 1) tem nomes de menores de idade: o script lê o arquivo de fora do repositório e grava no banco; o arquivo **nunca** entra no Git. Alternativa para hoje: o coordenador cadastra os ~50 alunos pela tela. |
-| 7 | **Esqueci a senha** | `src/components/auth/login-form.tsx:30` | A tela diz "fale com o administrador", mas o administrador **não tem** botão para trocar a senha de ninguém. O mais simples (sem serviço de e-mail) é um botão "Redefinir senha" na tela de usuários, usando `auth.api.setUserPassword` do plugin admin do Better Auth, registrado no `historico`. |
-| 8 | **Conexão em serverless** | `src/server/db/index.ts` | O `pg.Pool` funciona na Vercel se a `DATABASE_URL` for o endereço **com pooler** do Neon (`...-pooler...`). Recomendado: `new Pool({ connectionString, max: 5 })` para não abrir conexões demais. |
+| 7 | ~~Esqueci a senha~~ **Pronto** | `src/components/admin/usuario-acoes.tsx`, `redefinirSenha` em `src/server/actions/escola.ts` | Botão "Redefinir senha" na tela de usuários: o admin digita uma senha nova e a passa para a pessoa. As sessões abertas dela são encerradas, e o histórico registra a troca sem guardar a senha. |
+| 8 | ~~Conexão em serverless~~ **Pronto** | `src/server/db/index.ts` | `Pool` com no máximo 5 conexões em produção e fechamento das conexões paradas em 10 s. Na Vercel, a `DATABASE_URL` precisa ser o endereço **com pooler** do Neon (`...-pooler...`). |
 | 9 | **Limite de tentativas de login** em memória | `src/server/auth.ts` (`rateLimit`) | Em serverless cada instância tem sua contagem; continua funcionando, só fica mais fraco. Opcional: `rateLimit: { storage: "database", ... }` (exige uma tabela nova via migração). Com poucos usuários, pode ficar para depois. |
 | 10 | **Relatórios (PDF e Excel)** | `src/app/api/relatorios/[tipo]/route.ts`, `next.config.ts` | Rodam no runtime Node, que é o padrão da Vercel; o `serverExternalPackages` já está certo. Só testar um download de cada tipo depois do deploy. |
 
@@ -124,7 +124,7 @@ sobrescreverem a chamada um do outro, não garante as regras (75%, níveis, nota
    
    Criar `jovens-talentos-backup` (privado), só com o workflow. O plano gratuito dá
    2.000 minutos por mês em repositório privado; o backup usa ~1 minuto por dia.
-3. **Criptografado.** O dump é criptografado (`age` ou `gpg`) **antes** de sair do
+3. **Criptografado.** O dump é criptografado com `age` **antes** de sair do
    GitHub. A chave privada fica com o coordenador e com vocês dois, fora da nuvem
    (pen drive + gerenciador de senhas). Sem ela, o backup não abre.
 4. **Guardar tudo.** O banco tem poucos MB: um dump por dia durante anos não chega
@@ -134,67 +134,73 @@ sobrescreverem a chamada um do outro, não garante as regras (75%, níveis, nota
 5. **Mesma versão do Postgres.** O `pg_dump` precisa ser da versão 17, igual ao banco.
    Usar a imagem Docker `postgres:17` no workflow evita erro de versão.
 
-### Como funciona (todo dia às 3h)
+### Como funciona
+
+O passo a passo completo da configuração está em [`ops/backup/README.md`](../ops/backup/README.md).
 
 ```
-GitHub Actions (repo privado)
-  └─ docker run postgres:17 pg_dump --format=custom  ← endereço DIRETO do Neon (sem pooler)
-  └─ age -r <chave pública>                           ← criptografa
-  └─ envia para o R2: backups/2026/12/jt-2026-12-21.dump.age
-  └─ se falhar, o GitHub manda e-mail para o dono do repositório
+Todo dia às 3h (GitHub Actions, repositório privado)
+  └─ pg_dump (postgres:17)  ← endereço DIRETO do Neon (sem pooler)
+  └─ confere se o arquivo abre e tem as tabelas principais
+  └─ criptografa com age
+  └─ envia para o R2: backups/2026/12/jt-2026-12-21-0300.dump.age
+
+Toda segunda-feira às 6h
+  └─ baixa o backup mais recente (e falha se ele tiver mais de 2 dias: o diário parou?)
+  └─ descriptografa e restaura num Postgres 17 vazio
+  └─ roda ops/backup/verificar.sql: 14 tabelas, 3 views, regra dos níveis,
+     3 níveis, 4 disciplinas e um administrador ativo
+
+Se qualquer um falhar, o GitHub manda e-mail.
 ```
 
-Segredos no repositório privado: `NEON_DIRECT_URL` (de um usuário só de leitura),
-`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `AGE_PUBLIC_KEY`.
-
-### Teste de restauração (todo dia 1º, automático, e uma vez à mão hoje)
-
-```
-baixa o backup mais recente do R2
-  └─ descriptografa com a chave privada (segredo AGE_PRIVATE_KEY só neste job)
-  └─ sobe um postgres:17 vazio (service container do Actions)
-  └─ pg_restore
-  └─ confere: as 14 tabelas e as 3 views existem; contagem de aluno, aula,
-     presenca e user > 0; a data da última aula é recente
-  └─ se algo falhar, o job falha e o GitHub manda e-mail
-```
-
-O teste à mão, para mostrar na apresentação:
+O teste à mão, para mostrar na apresentação (precisa do Docker aberto):
 
 ```bash
-# 1. baixar o arquivo do painel do R2 e descriptografar
-age -d -i chave.txt jt-2026-12-21.dump.age > jt.dump
-# 2. subir um Postgres limpo (porta 5434 para não brigar com o de desenvolvimento)
-docker run -d --name restauro -e POSTGRES_PASSWORD=teste -p 5434:5432 postgres:17
-# 3. restaurar
-pg_restore --no-owner -d postgresql://postgres:teste@localhost:5434/postgres jt.dump
-# 4. conferir
-psql postgresql://postgres:teste@localhost:5434/postgres -c "select count(*) from aluno"
-# 5. apagar tudo depois (dados reais!)
-docker rm -f restauro && rm jt.dump
+ops/backup/restaurar-local.sh ~/Downloads/jt-2026-12-21-0300.dump.age chave-backup.txt
 ```
 
-Anotar em `docs/restauracoes.md` a data de cada teste, quem fez e quanto tempo levou.
+Ele sobe um Postgres vazio, restaura, mostra as contagens e apaga tudo no fim.
+Anotar cada teste em [`docs/restauracoes.md`](restauracoes.md).
 
 ---
 
-## 5. Plano para hoje, passo a passo
+## 5. Domínio
+
+Decisão: comprar um **`.com.br` no [Registro.br](https://registro.br)** (R$ 40 por ano).
+
+- Registrar no **CPF do coordenador**, com um e-mail que ele leia, para o projeto não
+  perder o domínio quando vocês se formarem.
+- Pagar vários anos de uma vez, ou ligar a renovação automática. Domínio vencido sai
+  do ar e outra pessoa pode registrá-lo.
+- Ligar à Vercel: em *Settings → Domains → Add*, digitar o domínio. A Vercel mostra
+  os registros DNS (normalmente um `A` para o domínio e um `CNAME` para o `www`), que
+  vocês criam na área de DNS do Registro.br. A propagação leva de minutos a horas, e o
+  HTTPS é gerado sozinho.
+- Depois, mudar o `BETTER_AUTH_URL` na Vercel para `https://<domínio>` e fazer um novo
+  deploy. **Sem isso, o login não funciona no domínio novo.**
+
+---
+
+## 6. Plano para hoje, passo a passo
 
 Os passos marcados **(vocês)** são de criar conta e colar credenciais: só vocês fazem.
 
-1. **(código)** Ajustar a conexão do banco para a Vercel e criar o workflow de backup +
-   teste de restauração (seção 4). Opcional hoje: botão "Redefinir senha" para o admin.
-2. **(vocês)** Criar conta no **Neon**, projeto na região **AWS São Paulo
+1. ~~**(código)** Conexão do banco para a Vercel, backup, teste de restauração e
+   botão "Redefinir senha".~~ **Pronto.**
+2. **(vocês)** Comprar o **domínio** no Registro.br (seção 5). Pode ser feito em
+   paralelo: o resto não depende dele.
+3. **(vocês)** Criar conta no **Neon**, projeto na região **AWS São Paulo
    (`aws-sa-east-1`)**, Postgres 17. Copiar os dois endereços: o **com pooler** (para o
    app) e o **direto** (para migração e backup).
-3. **(vocês)** No seu computador, com o endereço direto:
+4. **(vocês)** No seu computador, com o endereço direto:
    `DATABASE_URL=<direto> npm run db:migrate`. Só a migração: **não rodar o seed**
    no banco de produção.
-4. **(vocês)** Criar conta no **Cloudflare R2**, um bucket `jovens-talentos-backup`
-   (privado) e uma chave de API só para esse bucket. Gerar o par de chaves `age`.
-5. **(vocês)** Criar o repositório **privado** `jovens-talentos-backup`, colar os
-   segredos e rodar o workflow à mão uma vez ("Run workflow"). Conferir o arquivo no R2.
-6. **(vocês)** Fazer o **teste de restauração à mão** (seção 4) e anotar.
+5. **(vocês)** Configurar o **backup** seguindo [`ops/backup/README.md`](../ops/backup/README.md):
+   chaves `age`, bucket no R2, repositório privado e segredos. Rodar o backup e o teste
+   de restauração à mão uma vez e conferir o arquivo no R2.
+6. **(vocês)** Fazer o **teste de restauração à mão** (`ops/backup/restaurar-local.sh`)
+   e anotar em `docs/restauracoes.md`.
 7. **(vocês)** Criar conta na **Vercel**, importar o repositório do GitHub e colar as
    variáveis: `DATABASE_URL` (com pooler), `BETTER_AUTH_SECRET` (novo),
    `BETTER_AUTH_URL` (o endereço que a Vercel der, com `https://`). Deploy.
@@ -206,7 +212,8 @@ Os passos marcados **(vocês)** são de criar conta e colar credenciais: só voc
      domínio próprio. O Better Auth liga os cookies seguros porque o `BETTER_AUTH_URL`
      começa com `https://`. A ligação com o Neon já é criptografada (`sslmode=require`
      no endereço). Não há nada para configurar à mão.
-8. **(coordenador)** Criar o **primeiro administrador**: ele abre o site, clica em
+8. **(vocês)** Ligar o **domínio** à Vercel e trocar o `BETTER_AUTH_URL` (seção 5).
+9. **(coordenador)** Criar o **primeiro administrador**: ele abre o site, clica em
    "Criar conta" e cadastra o e-mail e uma senha forte (a conta nasce pendente). Em
    seguida, no painel do Neon (*SQL Editor*), roda uma vez:
    ```sql
@@ -214,12 +221,12 @@ Os passos marcados **(vocês)** são de criar conta e colar credenciais: só voc
    ```
    Conferir que apareceu `UPDATE 1`. Ele sai e entra de novo, já como administrador.
    Daqui em diante, os tutores se cadastram pelo site e ele aprova pela tela de usuários.
-9. **Conferir em produção:** login do admin; criar uma conta de tutor e aprovar;
-   cadastrar um aluno; criar uma aula e fazer a chamada; baixar um PDF e um Excel;
-   ver o histórico.
-10. **Só depois que o backup do passo 5 existir:** cadastrar os alunos reais (à mão ou
-   pelo importador, quando existir).
-11. **Pôr no site antigo** (Netlify) um link "Sistema de frequência" para o endereço novo.
+10. **Conferir em produção:** login do admin; criar uma conta de tutor e aprovar;
+    redefinir a senha dela; cadastrar um aluno; criar uma aula e fazer a chamada;
+    baixar um PDF e um Excel; ver o histórico.
+11. **Só depois que o backup do passo 5 existir:** cadastrar os alunos reais (à mão ou
+    pelo importador, quando existir).
+12. **Pôr no site antigo** (Netlify) um link "Sistema de frequência" para o endereço novo.
 
 ---
 

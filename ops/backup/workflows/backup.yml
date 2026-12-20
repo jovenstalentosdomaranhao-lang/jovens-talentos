@@ -1,0 +1,80 @@
+# Backup diário do banco de produção (Neon) para o Cloudflare R2.
+# Vai no repositório PRIVADO de backup, em .github/workflows/backup.yml.
+# Leia ops/backup/README.md antes de usar.
+name: Backup diário
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # 03:00 em Fortaleza (UTC-3)
+  workflow_dispatch: # botão "Run workflow" para rodar à mão
+
+permissions: {}
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # A versão do pg_dump precisa ser a mesma do Postgres do Neon (17).
+      PG_IMAGEM: postgres:17
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - name: Conferir os segredos
+        env:
+          NEON_DIRECT_URL: ${{ secrets.NEON_DIRECT_URL }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+        run: |
+          for v in NEON_DIRECT_URL R2_ENDPOINT R2_BUCKET AGE_PUBLIC_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            [ -n "${!v}" ] || { echo "::error::Falta o segredo $v"; exit 1; }
+          done
+          case "$NEON_DIRECT_URL" in *-pooler*) echo "::error::Use o endereço DIRETO do Neon (sem -pooler)"; exit 1;; esac
+
+      - name: Instalar o age (criptografia)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      - name: Gerar, conferir e criptografar o dump
+        env:
+          NEON_DIRECT_URL: ${{ secrets.NEON_DIRECT_URL }}
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          nome="jt-$(TZ=America/Fortaleza date +%F-%H%M).dump"
+          dir="$RUNNER_TEMP/backup"; mkdir -p "$dir"
+
+          # 1) Dump no formato "custom" (comprimido, restaurável com pg_restore).
+          docker run --rm -e URL="$NEON_DIRECT_URL" -v "$dir:/out" "$PG_IMAGEM" \
+            sh -c "pg_dump --format=custom --no-owner --no-privileges --dbname=\"\$URL\" --file=/out/$nome"
+
+          # 2) Confere se o arquivo abre e tem as tabelas principais.
+          docker run --rm -v "$dir:/out" "$PG_IMAGEM" pg_restore --list "/out/$nome" > "$dir/indice.txt"
+          for t in aluno aula presenca simulado resultado pontuacao_questao historico user; do
+            grep -Eq "TABLE DATA public \"?$t\"? " "$dir/indice.txt" || { echo "::error::Tabela $t não está no dump"; exit 1; }
+          done
+          echo "Dump: $(du -h "$dir/$nome" | cut -f1), $(grep -c 'TABLE DATA' "$dir/indice.txt") tabelas com dados"
+
+          # 3) Criptografa. Só o arquivo .age sai daqui; o dump aberto é apagado.
+          age -r "$AGE_PUBLIC_KEY" -o "$dir/$nome.age" "$dir/$nome"
+          shred -u "$dir/$nome"
+          echo "ARQUIVO=$dir/$nome.age" >> "$GITHUB_ENV"
+          echo "CHAVE=backups/$(TZ=America/Fortaleza date +%Y/%m)/$nome.age" >> "$GITHUB_ENV"
+
+      - name: Enviar para o R2
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          aws s3 cp "$ARQUIVO" "s3://$R2_BUCKET/$CHAVE" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          aws s3 ls "s3://$R2_BUCKET/$CHAVE" --endpoint-url "$R2_ENDPOINT"
+          echo "### Backup enviado: \`$CHAVE\`" >> "$GITHUB_STEP_SUMMARY"

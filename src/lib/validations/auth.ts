@@ -12,5 +12,11 @@ export const cadastroSchema = z.object({
   senha: z.string().min(8, "A senha precisa de pelo menos 8 caracteres."),
 });
 
+// O administrador define uma senha nova para quem esqueceu a sua.
+export const redefinirSenhaSchema = z.object({
+  senha: z.string().min(8, "A senha precisa de pelo menos 8 caracteres."),
+});
+
 export type EntrarDados = z.infer<typeof entrarSchema>;
 export type CadastroDados = z.infer<typeof cadastroSchema>;
+export type RedefinirSenhaDados = z.infer<typeof redefinirSenhaSchema>;

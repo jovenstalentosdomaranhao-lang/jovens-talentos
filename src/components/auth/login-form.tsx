@@ -27,7 +27,7 @@ export function LoginForm() {
       <Button type="submit" size="lg" className="h-10" disabled={pendente}>{pendente ? "Entrando…" : "Entrar"}</Button>
       <div className="space-y-2 text-sm text-muted-foreground">
         <p>Ainda não tem conta? <Link href="/cadastro" className="text-foreground underline underline-offset-2">Criar conta</Link> · ela fica pendente até o administrador aprovar.</p>
-        <p>Esqueceu a senha? Fale com o administrador.</p>
+        <p>Esqueceu a senha? Peça ao administrador para redefinir.</p>
       </div>
     </form>
   );
