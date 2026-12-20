@@ -24,7 +24,7 @@ e não deixa o backup mais seguro.
 | 2 | **Teste de restauração** não existe | — | Script que baixa o último backup, restaura num Postgres vazio e confere as contagens. |
 | 3 | **Variáveis de produção** | `.env.example` | `DATABASE_URL` (endereço do Neon **com pooler**), `BETTER_AUTH_SECRET` (novo, gerado com `openssl rand -base64 32`, nunca o do `.env` local), `BETTER_AUTH_URL` (o endereço público, ex.: `https://jovens-talentos.vercel.app`). |
 | 4 | **Migrações** no banco novo | `drizzle/0000_estrutura.sql`, `drizzle/0001_regras_e_views.sql` | Rodar `npm run db:migrate` uma vez apontando para o Neon (endereço **direto**, sem pooler). A 0001 cria a extensão `btree_gist`; o Neon a oferece, mas confira com `select * from pg_available_extensions where name = 'btree_gist'`. |
-| 5 | **Primeiro Administrador sem dados fictícios** | `scripts/seed.ts` | Hoje o seed cria admin, tutor@ e pendente@ de teste **e 24 alunos fictícios** quando a tabela `aluno` está vazia (o caso do banco novo). Precisa de um modo "só admin" (ex.: `npm run db:seed -- --producao`) que crie só a conta do coordenador. |
+| 5 | **Primeiro Administrador** | — | Toda conta nova nasce pendente e só um admin aprova; o banco novo não tem nenhum. **O seed NÃO roda em produção** (ele cria contas de teste com `senha123` e 24 alunos fictícios). Decisão: o coordenador se cadastra pelo site e uma vez só, no editor SQL do Neon, roda `update "user" set role = 'admin' where email = '<e-mail dele>';`. A senha é digitada só por ele. |
 
 ### Importante, mas dá para resolver logo depois
 
@@ -182,14 +182,14 @@ Anotar em `docs/restauracoes.md` a data de cada teste, quem fez e quanto tempo l
 
 Os passos marcados **(vocês)** são de criar conta e colar credenciais: só vocês fazem.
 
-1. **(código)** Criar o modo "só admin" do seed e o workflow de backup + teste de
-   restauração (seção 4). Opcional hoje: botão "Redefinir senha" para o admin.
+1. **(código)** Ajustar a conexão do banco para a Vercel e criar o workflow de backup +
+   teste de restauração (seção 4). Opcional hoje: botão "Redefinir senha" para o admin.
 2. **(vocês)** Criar conta no **Neon**, projeto na região **AWS São Paulo
    (`aws-sa-east-1`)**, Postgres 17. Copiar os dois endereços: o **com pooler** (para o
    app) e o **direto** (para migração e backup).
 3. **(vocês)** No seu computador, com o endereço direto:
-   `DATABASE_URL=<direto> npm run db:migrate`, depois o seed em modo "só admin" com
-   o e-mail real do coordenador e uma senha forte (nunca `senha123`).
+   `DATABASE_URL=<direto> npm run db:migrate`. Só a migração: **não rodar o seed**
+   no banco de produção.
 4. **(vocês)** Criar conta no **Cloudflare R2**, um bucket `jovens-talentos-backup`
    (privado) e uma chave de API só para esse bucket. Gerar o par de chaves `age`.
 5. **(vocês)** Criar o repositório **privado** `jovens-talentos-backup`, colar os
@@ -206,12 +206,20 @@ Os passos marcados **(vocês)** são de criar conta e colar credenciais: só voc
      domínio próprio. O Better Auth liga os cookies seguros porque o `BETTER_AUTH_URL`
      começa com `https://`. A ligação com o Neon já é criptografada (`sslmode=require`
      no endereço). Não há nada para configurar à mão.
-8. **Conferir em produção:** login do admin; criar uma conta de tutor e aprovar;
+8. **(coordenador)** Criar o **primeiro administrador**: ele abre o site, clica em
+   "Criar conta" e cadastra o e-mail e uma senha forte (a conta nasce pendente). Em
+   seguida, no painel do Neon (*SQL Editor*), roda uma vez:
+   ```sql
+   update "user" set role = 'admin' where email = 'email-do-coordenador@...';
+   ```
+   Conferir que apareceu `UPDATE 1`. Ele sai e entra de novo, já como administrador.
+   Daqui em diante, os tutores se cadastram pelo site e ele aprova pela tela de usuários.
+9. **Conferir em produção:** login do admin; criar uma conta de tutor e aprovar;
    cadastrar um aluno; criar uma aula e fazer a chamada; baixar um PDF e um Excel;
    ver o histórico.
-9. **Só depois que o backup do passo 5 existir:** cadastrar os alunos reais (à mão ou
+10. **Só depois que o backup do passo 5 existir:** cadastrar os alunos reais (à mão ou
    pelo importador, quando existir).
-10. **Pôr no site antigo** (Netlify) um link "Sistema de frequência" para o endereço novo.
+11. **Pôr no site antigo** (Netlify) um link "Sistema de frequência" para o endereço novo.
 
 ---
 
