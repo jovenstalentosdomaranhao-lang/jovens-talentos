@@ -1,0 +1,221 @@
+# Pôr o Jovens Talentos em produção
+
+Levantamento feito em 20/12/2026. Preços e limites de serviços mudam: confira as
+fontes no fim do documento antes de criar as contas.
+
+**Resumo da recomendação:** manter o PostgreSQL, usar o **Neon (plano gratuito,
+região São Paulo)** como banco e a **Vercel (plano Hobby)** como hospedagem, e fazer
+o **backup diário com GitHub Actions num repositório PRIVADO**, enviando a cópia
+criptografada para o **Cloudflare R2** e testando a restauração todo mês de forma
+automática. Custo: **R$ 0 por mês**. Trocar para SQLite ou planilha dá mais trabalho
+e não deixa o backup mais seguro.
+
+---
+
+## 1. O que falta para o deploy (conferido no código)
+
+### Bloqueia o deploy (precisa resolver antes)
+
+| # | O que falta | Onde está | O que fazer |
+|---|---|---|---|
+| 1 | **Backup automático** não existe | — | Criar o fluxo da seção 4 (pg_dump diário → R2) **antes** de digitar o primeiro dado real. |
+| 2 | **Teste de restauração** não existe | — | Script que baixa o último backup, restaura num Postgres vazio e confere as contagens. |
+| 3 | **Variáveis de produção** | `.env.example` | `DATABASE_URL` (endereço do Neon **com pooler**), `BETTER_AUTH_SECRET` (novo, gerado com `openssl rand -base64 32`, nunca o do `.env` local), `BETTER_AUTH_URL` (o endereço público, ex.: `https://jovens-talentos.vercel.app`). |
+| 4 | **Migrações** no banco novo | `drizzle/0000_estrutura.sql`, `drizzle/0001_regras_e_views.sql` | Rodar `npm run db:migrate` uma vez apontando para o Neon (endereço **direto**, sem pooler). A 0001 cria a extensão `btree_gist`; o Neon a oferece, mas confira com `select * from pg_available_extensions where name = 'btree_gist'`. |
+| 5 | **Primeiro Administrador sem dados fictícios** | `scripts/seed.ts` | Hoje o seed cria admin, tutor@ e pendente@ de teste **e 24 alunos fictícios** quando a tabela `aluno` está vazia (o caso do banco novo). Precisa de um modo "só admin" (ex.: `npm run db:seed -- --producao`) que crie só a conta do coordenador. |
+
+### Importante, mas dá para resolver logo depois
+
+| # | O que falta | Onde está | O que fazer |
+|---|---|---|---|
+| 6 | **Importação dos dados reais** (RF21) não existe | `scripts/importar-dados.ts` (a criar) | A planilha real (`../PLANILHA/`, 31 linhas e 38 colunas no Nível 1) tem nomes de menores de idade: o script lê o arquivo de fora do repositório e grava no banco; o arquivo **nunca** entra no Git. Alternativa para hoje: o coordenador cadastra os ~50 alunos pela tela. |
+| 7 | **Esqueci a senha** | `src/components/auth/login-form.tsx:30` | A tela diz "fale com o administrador", mas o administrador **não tem** botão para trocar a senha de ninguém. O mais simples (sem serviço de e-mail) é um botão "Redefinir senha" na tela de usuários, usando `auth.api.setUserPassword` do plugin admin do Better Auth, registrado no `historico`. |
+| 8 | **Conexão em serverless** | `src/server/db/index.ts` | O `pg.Pool` funciona na Vercel se a `DATABASE_URL` for o endereço **com pooler** do Neon (`...-pooler...`). Recomendado: `new Pool({ connectionString, max: 5 })` para não abrir conexões demais. |
+| 9 | **Limite de tentativas de login** em memória | `src/server/auth.ts` (`rateLimit`) | Em serverless cada instância tem sua contagem; continua funcionando, só fica mais fraco. Opcional: `rateLimit: { storage: "database", ... }` (exige uma tabela nova via migração). Com poucos usuários, pode ficar para depois. |
+| 10 | **Relatórios (PDF e Excel)** | `src/app/api/relatorios/[tipo]/route.ts`, `next.config.ts` | Rodam no runtime Node, que é o padrão da Vercel; o `serverExternalPackages` já está certo. Só testar um download de cada tipo depois do deploy. |
+
+### Não precisa mexer
+- O fuso horário já é tratado no código (`src/lib/datas.ts` usa `America/Fortaleza`), então o servidor em UTC não muda as datas.
+- O `.gitignore` já ignora `.env*`. A planilha real fica fora do repositório (`../PLANILHA/`).
+- Cookies seguros (HTTPS) o Better Auth liga sozinho quando o `BETTER_AUTH_URL` começa com `https://`.
+
+---
+
+## 2. Comparação das alternativas
+
+| | **(a) Postgres gratuito + Vercel** (recomendada) | **(a') Postgres gratuito + Netlify** | **(b1) SQLite num VPS** (Hetzner) | **(b2) SQLite num volume** (Fly.io / Railway) | **(b3) Turso** (SQLite hospedado) | **(c) Planilha CSV/Excel** |
+|---|---|---|---|---|---|---|
+| **Custo por mês** | R$ 0 (Neon Free + Vercel Hobby + R2 Free) | R$ 0 (Netlify Free: 300 créditos/mês) | ~€ 4–6 (≈ R$ 25–40) | Fly: a partir de ~US$ 2,19 + volume; Railway: US$ 5 | R$ 0 (Free: 5 GB, 100 bancos) | R$ 0 |
+| **Esforço para hoje** | Baixo: o código já é Postgres | Baixo, mas o adaptador de Next.js da Netlify pode atrasar em relação ao Next 16.5 | Alto: reescrever o banco **e** administrar um servidor Linux (atualizações, HTTPS, firewall) | Alto: reescrever o banco + Docker + volume | Alto: reescrever o banco | Inviável: reescrever o sistema inteiro |
+| **Backup** | `pg_dump` diário para o R2 (fora do provedor) + restauração pontual do próprio Neon (algumas horas) | Igual à (a) | Litestream copia o arquivo para o R2 a cada segundo; ou cópia diária do arquivo | Igual à b1 | Restauração de 1 dia no Free; backup externo precisa de script próprio | Cópia do arquivo; sem histórico de quem mudou o quê |
+| **Restauração** | `pg_restore` num banco vazio (testada todo mês) | Igual | `litestream restore` | Igual | Exportar/importar manual | Copiar o arquivo de volta |
+| **Riscos** | Neon Free: 1 GB por projeto (o sistema usa poucos MB). Vercel Hobby é para uso não comercial (projeto de extensão, sem fins lucrativos: atende). | Se passar dos créditos, **o site fica suspenso até o fim do mês** | Você vira o administrador do servidor; se o disco quebrar sem backup, perde tudo | Volume fica preso a uma máquina; preço muda (Fly subiu em out/2026) | Turso está passando para a Supabase: futuro dos planos incerto | Dois tutores gravando ao mesmo tempo corrompem/perdem dados; sem regras (75%, sobreposição de níveis); sem login seguro |
+| **Escalar depois** | Trocar Free → plano pago no mesmo provedor, **sem mudar código**; ou levar o dump para qualquer Postgres (Supabase, RDS, VPS) | Igual | Migrar de SQLite para Postgres é reescrever de novo | Igual b1 | Igual b1 | Recomeçar do zero |
+
+**Por que não Supabase?** O plano gratuito **pausa o projeto após uma semana sem uso**
+(nas férias o sistema ficaria parado) e **não tem backup automático**. O Neon também
+"dorme" quando ninguém usa, mas acorda sozinho na primeira requisição, em menos de
+um segundo.
+
+**Por que Vercel e não Netlify (que já hospeda o site antigo)?** As duas são
+gratuitas. A Vercel é a empresa que faz o Next.js, então a versão 16.5 funciona sem
+adaptador; e na Netlify o plano gratuito suspende o site pelo resto do mês se os
+créditos acabarem. O site antigo pode continuar na Netlify e só ganhar um link para o
+sistema. Se preferirem tudo num lugar só, a Netlify também serve: o resto do plano
+não muda.
+
+---
+
+## 3. Quanto custaria trocar o PostgreSQL por SQLite
+
+O Drizzle e o Better Auth aceitam SQLite, mas o código usa muitos recursos que só o
+Postgres tem. Contagem feita no repositório:
+
+| Recurso do Postgres | Quantos | Onde | Equivalente no SQLite |
+|---|---|---|---|
+| `pgEnum` (tipos enumerados) | 5 | `schema.ts` | `text` + `check (... in (...))` |
+| `jsonb` | 2 colunas | `historico.antes`, `historico.depois` | `text` com JSON (o `->>` existe no SQLite 3.38+) |
+| `numeric(4,2)` | 1 | `pontuacao_questao.pontos` | `real` (cuidado com arredondamento das notas) |
+| `generatedAlwaysAsIdentity` | 6 | todas as tabelas com id numérico | `integer primary key autoincrement` |
+| `timestamp with time zone` / `date` / `boolean` | 15 / 5 / 3 | `schema.ts` | `text` ou `integer`; **toda** comparação de data muda |
+| `exclude using gist` + `daterange` + `btree_gist` | 1 | `0001_regras_e_views.sql` (aluno em dois níveis ao mesmo tempo) | Não existe. Precisa de *trigger* escrito à mão |
+| Casts `::date`, `::int`, `::text`, `::float` | 65 | views, consultas, actions, seed | `cast(... as ...)` um por um |
+| `left join lateral` | 2 | `listarAlunos`, `detalheAluno` | Não existe. Reescrever como subconsulta |
+| `array[...]` | 2 | `simuladoParaNotas`, `boletim` | Não existe. Reescrever (`json_array` ou 4 colunas) |
+| `to_char` e `at time zone` | 5 e 1 | `listarHistorico` | Não existe. Formatar no TypeScript |
+| `greatest(...)`, `now()`, `data + 30` | 1, 11, 1 | actions e consultas | `max(...)`, `current_timestamp`, `date(..., '+30 days')` |
+| `FILTER (WHERE ...)` | 5 | views e `listarAulas` | Existe no SQLite (3.30+): sem mudança |
+| Consultas em SQL puro (`db.execute(...).rows`) | 22 consultas + 6 chamadas diretas | `queries/escola.ts`, `queries/relatorios.ts`, `actions/escola.ts`, `seed.ts` | Trocar por `db.all(...)` e revisar cada SQL |
+| Transações | 16 | `actions/escola.ts` | Com `better-sqlite3` a transação é **síncrona**: os 16 blocos `async` mudam. Com libSQL/Turso continuam assíncronas |
+| `onConflictDoUpdate` com `excluded.status` | 1 | `salvarChamada` | Funciona no SQLite: sem mudança |
+| Migrações | 2 | `drizzle/` | Gerar de novo do zero |
+
+**Estimativa:** 3 a 5 dias de trabalho, mais o reteste de todas as regras de cálculo
+(frequência, 75%, alertas, notas), que hoje estão certas e testadas. O ganho seria
+nenhum em custo (o Neon já é gratuito) e nenhum em backup (o `pg_dump` é tão simples
+quanto copiar o arquivo SQLite). E o SQLite pede um disco que não some, o que obriga a
+pagar um servidor ou volume, ou usar o Turso, que é um banco hospedado do mesmo jeito.
+
+**Conclusão:** não vale a troca. Para "escalar com pouca configuração", o Postgres é a
+melhor escolha: crescer é só mudar de plano ou levar o dump para outro provedor, sem
+mexer no código.
+
+A **planilha** (opção c) não atende: não tem login seguro, não impede dois tutores de
+sobrescreverem a chamada um do outro, não garante as regras (75%, níveis, notas de 0 a
+10) e não tem o histórico de quem alterou o quê, que o sistema já faz. Ela continua
+útil como **saída** (os relatórios em Excel já existem), não como banco.
+
+---
+
+## 4. Backup (prioridade número 1)
+
+### Regras
+1. **Fora do provedor.** O Neon tem restauração pontual de algumas horas, mas se a
+   conta for bloqueada ou apagada, ela vai junto. Por isso a cópia diária vai para o
+   Cloudflare R2, outra empresa.
+2. **Num repositório PRIVADO.** Duas razões:
+   - no repositório público, os *artifacts* e os logs do GitHub Actions podem ser vistos
+     por qualquer pessoa: um dump ali vazaria dados de menores;
+   - no repositório público, o GitHub **desliga sozinho** os agendamentos depois de 60
+     dias sem commits. O backup pararia em silêncio nas férias. Em repositório privado
+     essa regra não vale.
+   
+   Criar `jovens-talentos-backup` (privado), só com o workflow. O plano gratuito dá
+   2.000 minutos por mês em repositório privado; o backup usa ~1 minuto por dia.
+3. **Criptografado.** O dump é criptografado (`age` ou `gpg`) **antes** de sair do
+   GitHub. A chave privada fica com o coordenador e com vocês dois, fora da nuvem
+   (pen drive + gerenciador de senhas). Sem ela, o backup não abre.
+4. **Guardar tudo.** O banco tem poucos MB: um dump por dia durante anos não chega
+   perto dos 10 GB gratuitos do R2. Não apagar nenhum. No fim de cada semestre, o
+   coordenador baixa uma cópia para um lugar dele (Google Drive da UFMA, por exemplo),
+   que serve de terceira cópia para depois de 2027.
+5. **Mesma versão do Postgres.** O `pg_dump` precisa ser da versão 17, igual ao banco.
+   Usar a imagem Docker `postgres:17` no workflow evita erro de versão.
+
+### Como funciona (todo dia às 3h)
+
+```
+GitHub Actions (repo privado)
+  └─ docker run postgres:17 pg_dump --format=custom  ← endereço DIRETO do Neon (sem pooler)
+  └─ age -r <chave pública>                           ← criptografa
+  └─ envia para o R2: backups/2026/12/jt-2026-12-21.dump.age
+  └─ se falhar, o GitHub manda e-mail para o dono do repositório
+```
+
+Segredos no repositório privado: `NEON_DIRECT_URL` (de um usuário só de leitura),
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `AGE_PUBLIC_KEY`.
+
+### Teste de restauração (todo dia 1º, automático, e uma vez à mão hoje)
+
+```
+baixa o backup mais recente do R2
+  └─ descriptografa com a chave privada (segredo AGE_PRIVATE_KEY só neste job)
+  └─ sobe um postgres:17 vazio (service container do Actions)
+  └─ pg_restore
+  └─ confere: as 14 tabelas e as 3 views existem; contagem de aluno, aula,
+     presenca e user > 0; a data da última aula é recente
+  └─ se algo falhar, o job falha e o GitHub manda e-mail
+```
+
+O teste à mão, para mostrar na apresentação:
+
+```bash
+# 1. baixar o arquivo do painel do R2 e descriptografar
+age -d -i chave.txt jt-2026-12-21.dump.age > jt.dump
+# 2. subir um Postgres limpo (porta 5434 para não brigar com o de desenvolvimento)
+docker run -d --name restauro -e POSTGRES_PASSWORD=teste -p 5434:5432 postgres:17
+# 3. restaurar
+pg_restore --no-owner -d postgresql://postgres:teste@localhost:5434/postgres jt.dump
+# 4. conferir
+psql postgresql://postgres:teste@localhost:5434/postgres -c "select count(*) from aluno"
+# 5. apagar tudo depois (dados reais!)
+docker rm -f restauro && rm jt.dump
+```
+
+Anotar em `docs/restauracoes.md` a data de cada teste, quem fez e quanto tempo levou.
+
+---
+
+## 5. Plano para hoje, passo a passo
+
+Os passos marcados **(vocês)** são de criar conta e colar credenciais: só vocês fazem.
+
+1. **(código)** Criar o modo "só admin" do seed e o workflow de backup + teste de
+   restauração (seção 4). Opcional hoje: botão "Redefinir senha" para o admin.
+2. **(vocês)** Criar conta no **Neon**, projeto na região **AWS São Paulo
+   (`aws-sa-east-1`)**, Postgres 17. Copiar os dois endereços: o **com pooler** (para o
+   app) e o **direto** (para migração e backup).
+3. **(vocês)** No seu computador, com o endereço direto:
+   `DATABASE_URL=<direto> npm run db:migrate`, depois o seed em modo "só admin" com
+   o e-mail real do coordenador e uma senha forte (nunca `senha123`).
+4. **(vocês)** Criar conta no **Cloudflare R2**, um bucket `jovens-talentos-backup`
+   (privado) e uma chave de API só para esse bucket. Gerar o par de chaves `age`.
+5. **(vocês)** Criar o repositório **privado** `jovens-talentos-backup`, colar os
+   segredos e rodar o workflow à mão uma vez ("Run workflow"). Conferir o arquivo no R2.
+6. **(vocês)** Fazer o **teste de restauração à mão** (seção 4) e anotar.
+7. **(vocês)** Criar conta na **Vercel**, importar o repositório do GitHub e colar as
+   variáveis: `DATABASE_URL` (com pooler), `BETTER_AUTH_SECRET` (novo),
+   `BETTER_AUTH_URL` (o endereço que a Vercel der). Deploy.
+8. **Conferir em produção:** login do admin; criar uma conta de tutor e aprovar;
+   cadastrar um aluno; criar uma aula e fazer a chamada; baixar um PDF e um Excel;
+   ver o histórico.
+9. **Só depois que o backup do passo 5 existir:** cadastrar os alunos reais (à mão ou
+   pelo importador, quando existir).
+10. **Pôr no site antigo** (Netlify) um link "Sistema de frequência" para o endereço novo.
+
+---
+
+## Fontes (consultadas em 20/12/2026)
+
+- Neon, plano gratuito e limites: <https://neon.com/docs/introduction/plans>, <https://neon.com/faqs/free-plan-limits-and-quotas>, <https://neon.com/guides/neon-vs-supabase-free-plan>
+- Neon, região São Paulo: <https://neon.com/docs/changelog/2025-02-28>, <https://neon.com/docs/introduction/regions>
+- Supabase, pausa de projetos gratuitos: <https://supabase.com/docs/guides/platform/free-project-pausing>
+- Vercel, plano Hobby: <https://vercel.com/docs/plans/hobby>, <https://vercel.com/docs/functions/limitations>
+- Netlify, plano gratuito por créditos: <https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/credit-based-pricing-plans/>
+- Cloudflare R2, preços: <https://developers.cloudflare.com/r2/pricing/>
+- Turso, preços: <https://turso.tech/pricing>
+- Fly.io, preços 2026: <https://fly.io/pricing-update/>
+- Railway, planos: <https://docs.railway.com/pricing/plans>
+- Hetzner Cloud: <https://www.hetzner.com/cloud/cost-optimized>
+- Litestream: <https://litestream.io/getting-started/>
+- GitHub Actions, agendamentos desligados após 60 dias em repositório público: <https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows>
