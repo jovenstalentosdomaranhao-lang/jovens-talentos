@@ -35,7 +35,7 @@ else
   cp "$arquivo" "$tmp/backup.dump"
 fi
 
-echo "2/4 Subindo um Postgres 18 vazio na porta $porta…"
+echo "2/4 Subindo um Postgres 18 vazio na porta ${porta}…"
 docker rm -f "$nome" >/dev/null 2>&1 || true
 docker run -d --name "$nome" -e POSTGRES_PASSWORD=teste -p "$porta:5432" postgres:18 >/dev/null
 # Espera pela porta TCP: o Postgres provisório da inicialização só ouve o socket local.
