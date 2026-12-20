@@ -19,14 +19,14 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: teste
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      PG_IMAGEM: postgres:17
+      PG_IMAGEM: postgres:18
       DESTINO: postgresql://postgres:teste@localhost:5432/postgres
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -72,8 +72,12 @@ jobs:
         run: |
           set -euo pipefail
           inicio=$(date +%s)
-          docker run --rm --network host -v "$RUNNER_TEMP:/in" "$PG_IMAGEM" \
-            pg_restore --no-owner --no-privileges --exit-on-error --dbname="$DESTINO" /in/backup.dump
+          # O dump do Neon traz "SET (pg_attver=...)" nas colunas, uma opção interna que
+          # só o Neon entende. Essas linhas não têm dados e são tiradas antes de restaurar.
+          docker run --rm --network host -e DESTINO -v "$RUNNER_TEMP:/in" "$PG_IMAGEM" bash -o pipefail -c \
+            "pg_restore --no-owner --no-privileges -f - /in/backup.dump \
+             | sed -E '/SET \(pg_attver=[0-9]+\);\$/d' \
+             | psql \"\$DESTINO\" -q -v ON_ERROR_STOP=1 --single-transaction >/dev/null"
           echo "SEGUNDOS=$(( $(date +%s) - inicio ))" >> "$GITHUB_ENV"
 
       - name: Conferir o banco restaurado

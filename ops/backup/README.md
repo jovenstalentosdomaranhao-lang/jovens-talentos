@@ -84,19 +84,24 @@ fim**, porque os dados são reais. Anote o teste em `docs/restauracoes.md`.
 
 ## Se precisar restaurar de verdade
 
-1. Crie um banco novo, no Neon ou em outro Postgres 17.
+1. Crie um banco novo, no Neon ou em outro Postgres 18.
 2. Descriptografe e restaure:
    ```bash
    age -d -i chave-backup.txt -o jt.dump jt-AAAA-MM-DD-HHMM.dump.age
-   pg_restore --no-owner --no-privileges --exit-on-error -d "<endereço direto do banco novo>" jt.dump
+   pg_restore --no-owner --no-privileges -f - jt.dump \
+     | sed -E '/SET \(pg_attver=[0-9]+\);$/d' \
+     | psql "<endereço direto do banco novo>" -q -v ON_ERROR_STOP=1 --single-transaction
    rm jt.dump
    ```
+   O `sed` tira as linhas `SET (pg_attver=...)`, uma opção interna das colunas que só o
+   Neon entende. Sem isso, a restauração para em qualquer Postgres que não seja o Neon.
+   Essas linhas não têm dados.
 3. Troque a `DATABASE_URL` na Vercel pelo endereço **com pooler** do banco novo e
    faça um novo deploy.
 4. Troque o `NEON_DIRECT_URL` do repositório de backup pelo endereço direto novo.
 
 ## Cuidados
-- **Versão:** os workflows usam `postgres:17`. Se o banco do Neon mudar de versão
-  principal (18, por exemplo), troque a imagem nos dois workflows.
+- **Versão:** os workflows usam `postgres:18`. Se o banco do Neon mudar de versão
+  principal (19, por exemplo), troque a imagem nos dois workflows.
 - **Guardar tudo:** cada backup tem poucos KB ou MB. Não apague nenhum. No fim de cada
   semestre, o coordenador baixa uma cópia para um lugar dele, como terceira cópia.

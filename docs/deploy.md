@@ -131,8 +131,13 @@ sobrescreverem a chamada um do outro, não garante as regras (75%, níveis, nota
    perto dos 10 GB gratuitos do R2. Não apagar nenhum. No fim de cada semestre, o
    coordenador baixa uma cópia para um lugar dele (Google Drive da UFMA, por exemplo),
    que serve de terceira cópia para depois de 2027.
-5. **Mesma versão do Postgres.** O `pg_dump` precisa ser da versão 17, igual ao banco.
-   Usar a imagem Docker `postgres:17` no workflow evita erro de versão.
+5. **Mesma versão do Postgres.** O `pg_dump` precisa ser da versão 18, igual ao banco
+   (o projeto do Neon foi criado com o Postgres 18). Os workflows usam a imagem Docker
+   `postgres:18` por isso.
+6. **Restaurar fora do Neon.** O dump do Neon traz linhas `SET (pg_attver=...)`, uma
+   opção interna das colunas que só o Neon entende. O teste de restauração e o script
+   local tiram essas linhas antes de restaurar (elas não têm dados). Testado em
+   20/12/2026 com o banco real do Neon.
 
 ### Como funciona
 
@@ -140,14 +145,14 @@ O passo a passo completo da configuração está em [`ops/backup/README.md`](../
 
 ```
 Todo dia às 3h (GitHub Actions, repositório privado)
-  └─ pg_dump (postgres:17)  ← endereço DIRETO do Neon (sem pooler)
+  └─ pg_dump (postgres:18)  ← endereço DIRETO do Neon (sem pooler)
   └─ confere se o arquivo abre e tem as tabelas principais
   └─ criptografa com age
   └─ envia para o R2: backups/2026/12/jt-2026-12-21-0300.dump.age
 
 Toda segunda-feira às 6h
   └─ baixa o backup mais recente (e falha se ele tiver mais de 2 dias: o diário parou?)
-  └─ descriptografa e restaura num Postgres 17 vazio
+  └─ descriptografa e restaura num Postgres 18 vazio
   └─ roda ops/backup/verificar.sql: 14 tabelas, 3 views, regra dos níveis,
      3 níveis, 4 disciplinas e um administrador ativo
 
@@ -190,12 +195,22 @@ Os passos marcados **(vocês)** são de criar conta e colar credenciais: só voc
    botão "Redefinir senha".~~ **Pronto.**
 2. **(vocês)** Comprar o **domínio** no Registro.br (seção 5). Pode ser feito em
    paralelo: o resto não depende dele.
-3. **(vocês)** Criar conta no **Neon**, projeto na região **AWS São Paulo
-   (`aws-sa-east-1`)**, Postgres 17. Copiar os dois endereços: o **com pooler** (para o
-   app) e o **direto** (para migração e backup).
-4. **(vocês)** No seu computador, com o endereço direto:
-   `DATABASE_URL=<direto> npm run db:migrate`. Só a migração: **não rodar o seed**
-   no banco de produção.
+3. ~~**Neon:** projeto na região São Paulo, ligado ao repositório.~~ **Pronto
+   (20/12/2026).** Projeto `damp-pond-86544504` ("JovensTalentosMaranhão"), região
+   `aws-sa-east-1`, Postgres 18, branch `production`. O `neon init` criou o `neon.ts`
+   (com `auth: false`: o Neon Auth fica desligado, quem cuida do login é o Better Auth)
+   e o `.neon` (ignorado pelo Git). As credenciais ficam em **`.env.neon`**, também
+   ignorado pelo Git: `DATABASE_URL` é o endereço **com pooler** (vai para a Vercel) e
+   `DATABASE_URL_UNPOOLED` é o **direto** (migrações e backup). O `.env` continua
+   apontando para o Docker, para o seed e o `npm run dev` nunca mexerem na produção.
+   Console: <https://console.neon.tech/app/projects/damp-pond-86544504/>
+4. ~~**Migrações** no Neon.~~ **Pronto (20/12/2026):** 14 tabelas, 3 views, 3 níveis,
+   4 disciplinas e a regra de níveis sobrepostos. Nenhum usuário, nenhum aluno. Para
+   migrações futuras (com o endereço direto):
+   ```bash
+   set -a; . ./.env.neon; set +a; DATABASE_URL="$DATABASE_URL_UNPOOLED" npm run db:migrate
+   ```
+   **Nunca rodar o seed** no banco de produção.
 5. **(vocês)** Configurar o **backup** seguindo [`ops/backup/README.md`](../ops/backup/README.md):
    chaves `age`, bucket no R2, repositório privado e segredos. Rodar o backup e o teste
    de restauração à mão uma vez e conferir o arquivo no R2.

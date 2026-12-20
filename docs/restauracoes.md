@@ -9,3 +9,4 @@ Não escreva aqui nomes de alunos nem outros dados do banco: só o resumo.
 | Data | Quem fez | Arquivo do backup | Tempo | Resultado | Observações |
 |---|---|---|---|---|---|
 | 20/12/2026 | Equipe (ensaio) | dump do banco de desenvolvimento, com dados fictícios | < 1 s | OK: 14 tabelas, 3 views, contagens conferidas | Ensaio do script antes da produção; sem criptografia |
+| 20/12/2026 | Equipe (ensaio) | dump do Neon (produção, vazio) com `pg_dump` 18 | < 1 s | Estrutura OK; parou em "nenhum administrador", como esperado com o banco vazio | Descobriu as linhas `pg_attver` do Neon; o script agora as tira antes de restaurar |
