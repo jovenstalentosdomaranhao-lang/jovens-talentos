@@ -9,6 +9,8 @@
 set -euo pipefail
 
 arquivo=${1:?"Uso: $0 <backup .dump.gpg>"}
+[ -f "$arquivo" ] || { echo "Arquivo não encontrado: $arquivo"; exit 1; }
+docker info >/dev/null 2>&1 || { echo "Abra o Docker Desktop e tente de novo."; exit 1; }
 pasta=$(cd "$(dirname "$0")" && pwd)
 nome=jt-restauro
 porta=5434
