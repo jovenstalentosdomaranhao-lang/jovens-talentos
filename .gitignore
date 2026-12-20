@@ -41,3 +41,8 @@ yarn-error.log*
 next-env.d.ts
 !.env.example
 .neon
+
+# backup: chaves e cópias do banco nunca entram aqui (repositório público)
+chave-backup*
+*.dump
+*.dump.*

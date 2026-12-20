@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Teste de restauração à mão, no seu computador (precisa de Docker e do age).
+# Teste de restauração à mão, no seu computador. Só precisa do Docker aberto.
 #
-#   ops/backup/restaurar-local.sh jt-2026-12-21-0300.dump.age chave-backup.txt
+#   ops/backup/restaurar-local.sh ~/Downloads/jt-2026-12-21-0300.dump.gpg
 #
-# Sobe um Postgres 18 vazio na porta 5434, restaura o backup, roda verificar.sql
-# e apaga tudo no fim (os dados são reais). Para manter o banco aberto e olhar
-# com calma, rode com MANTER=1 e apague depois com: docker rm -f jt-restauro
+# Pede a senha do backup, sobe um Postgres 18 vazio na porta 5434, restaura, roda
+# verificar.sql e apaga tudo no fim (os dados são reais). Para manter o banco aberto,
+# rode com MANTER=1 e apague depois com: docker rm -f jt-restauro
 set -euo pipefail
 
-arquivo=${1:?"Uso: $0 <backup .dump.age ou .dump> [chave privada do age]"}
-chave=${2:-}
+arquivo=${1:?"Uso: $0 <backup .dump.gpg>"}
 pasta=$(cd "$(dirname "$0")" && pwd)
 nome=jt-restauro
 porta=5434
@@ -23,11 +22,13 @@ limpar() {
 }
 trap limpar EXIT
 
-if [[ "$arquivo" == *.age ]]; then
-  [ -n "$chave" ] || { echo "Informe o arquivo da chave privada do age."; exit 1; }
-  command -v age >/dev/null || { echo "Instale o age (macOS: brew install age)."; exit 1; }
-  echo "1/4 Descriptografando…"
-  age -d -i "$chave" -o "$tmp/backup.dump" "$arquivo"
+if [[ "$arquivo" == *.gpg ]]; then
+  if [ -z "${BACKUP_SENHA:-}" ]; then read -rsp "Senha do backup: " BACKUP_SENHA; echo; fi
+  echo "1/4 Abrindo o arquivo…"
+  # O gpg já vem na imagem do Postgres: não precisa instalar nada.
+  { printf '%s\n' "$BACKUP_SENHA"; cat "$arquivo"; } | docker run --rm -i postgres:18 bash -c \
+    'IFS= read -r s; gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --decrypt 3<<<"$s"' \
+    > "$tmp/backup.dump" || { echo "Não abriu: confira a senha e o arquivo."; exit 1; }
 else
   cp "$arquivo" "$tmp/backup.dump"
 fi

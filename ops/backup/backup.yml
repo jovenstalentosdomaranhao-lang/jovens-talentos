@@ -1,0 +1,100 @@
+# Backup diário do banco de produção (Neon), guardado no próprio repositório PRIVADO.
+# Vai em .github/workflows/backup.yml, com o verificar.sql na raiz do repositório.
+# Guia: ops/backup/README.md do repositório jovens-talentos.
+name: Backup diário
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # 03:00 em Fortaleza (o GitHub pode atrasar um pouco)
+  workflow_dispatch: # botão "Run workflow" para rodar à mão
+
+permissions:
+  contents: write # para salvar a cópia no repositório
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres: # banco vazio, só para o teste de restauração
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: teste
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PG_IMAGEM: postgres:18 # a mesma versão do Postgres do Neon
+      DESTINO: postgresql://postgres:teste@localhost:5432/postgres
+    steps:
+      - name: Conferir se o repositório é privado e se há segredos
+        env:
+          PRIVADO: ${{ github.event.repository.private || 'desconhecido' }}
+          GH_TOKEN: ${{ github.token }}
+          NEON_DIRECT_URL: ${{ secrets.NEON_DIRECT_URL }}
+          BACKUP_SENHA: ${{ secrets.BACKUP_SENHA }}
+        run: |
+          set -euo pipefail
+          # Em execução agendada o evento não traz o repositório: pergunta à API.
+          [ "$PRIVADO" = true ] || PRIVADO=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
+          [ "$PRIVADO" = true ] || { echo "::error::Este repositório precisa ser PRIVADO"; exit 1; }
+          [ -n "$NEON_DIRECT_URL" ] || { echo "::error::Falta o segredo NEON_DIRECT_URL"; exit 1; }
+          [ "${#BACKUP_SENHA}" -ge 16 ] || { echo "::error::BACKUP_SENHA precisa de pelo menos 16 caracteres"; exit 1; }
+          case "$NEON_DIRECT_URL" in *-pooler*) echo "::error::Use o endereço DIRETO do Neon (sem -pooler)"; exit 1;; esac
+
+      - uses: actions/checkout@v4
+
+      - name: Copiar o banco e proteger com senha
+        env:
+          URL: ${{ secrets.NEON_DIRECT_URL }}
+          BACKUP_SENHA: ${{ secrets.BACKUP_SENHA }}
+        run: |
+          set -euo pipefail
+          umask 077
+          arquivo="backups/$(TZ=America/Fortaleza date +%Y/%m)/jt-$(TZ=America/Fortaleza date +%F-%H%M).dump.gpg"
+          mkdir -p "$(dirname "$arquivo")"
+          docker run --rm -e URL "$PG_IMAGEM" sh -c 'pg_dump --format=custom --no-owner --no-privileges --dbname="$URL"' > "$RUNNER_TEMP/banco.dump"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
+            --output "$arquivo" "$RUNNER_TEMP/banco.dump" 3<<<"$BACKUP_SENHA"
+          rm "$RUNNER_TEMP/banco.dump"
+          echo "ARQUIVO=$arquivo" >> "$GITHUB_ENV"
+
+      - name: Salvar a cópia no repositório
+        run: |
+          set -euo pipefail
+          git config user.name "Backup automático"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$ARQUIVO"
+          git commit -q -m "Backup $(basename "$ARQUIVO" .dump.gpg)"
+          git push -q
+
+      # Abre o arquivo que acabou de ser salvo e restaura. Se falhar, chega um e-mail.
+      - name: Testar a restauração
+        env:
+          BACKUP_SENHA: ${{ secrets.BACKUP_SENHA }}
+        run: |
+          set -euo pipefail
+          umask 077
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
+            --output "$RUNNER_TEMP/banco.dump" --decrypt "$ARQUIVO" 3<<<"$BACKUP_SENHA"
+          # "SET (pg_attver=...)" é uma opção interna que só o Neon entende, sem dados.
+          docker run --rm -i "$PG_IMAGEM" pg_restore --no-owner --no-privileges -f - < "$RUNNER_TEMP/banco.dump" \
+            | sed -E '/SET \(pg_attver=[0-9]+\);$/d' \
+            | docker run --rm -i --network host "$PG_IMAGEM" psql "$DESTINO" -q -v ON_ERROR_STOP=1 --single-transaction > /dev/null
+          rm "$RUNNER_TEMP/banco.dump"
+          docker run --rm -i --network host "$PG_IMAGEM" psql "$DESTINO" -v ON_ERROR_STOP=1 < verificar.sql | tee "$RUNNER_TEMP/resultado.txt"
+          { echo "### Backup salvo e restauração testada: \`$ARQUIVO\`"; echo '```'; cat "$RUNNER_TEMP/resultado.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Avisar se a cópia encolheu muito
+        run: |
+          set -euo pipefail
+          anterior=$(git ls-files backups | grep '\.dump\.gpg$' | sort | tail -n 2 | head -n 1)
+          antes=$(stat -c %s "$anterior"); agora=$(stat -c %s "$ARQUIVO")
+          echo "Anterior: $antes bytes. Agora: $agora bytes."
+          if [ $((agora * 2)) -lt "$antes" ]; then
+            echo "::error::A cópia de hoje tem menos da metade do tamanho da anterior. Confira se algum dado foi apagado."; exit 1
+          fi

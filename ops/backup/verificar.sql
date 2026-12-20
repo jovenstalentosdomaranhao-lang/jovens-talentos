@@ -24,7 +24,10 @@ BEGIN
 
   IF (SELECT count(*) FROM nivel) <> 3 THEN RAISE EXCEPTION 'A tabela nivel não tem os 3 níveis'; END IF;
   IF (SELECT count(*) FROM disciplina) <> 4 THEN RAISE EXCEPTION 'A tabela disciplina não tem as 4 disciplinas'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM "user" WHERE role = 'admin' AND NOT banned) THEN
+  -- Antes do primeiro cadastro o banco está vazio, e isso não é erro.
+  IF NOT EXISTS (SELECT 1 FROM "user") THEN
+    RAISE WARNING 'Banco ainda sem usuários: normal só antes de o site entrar em uso';
+  ELSIF NOT EXISTS (SELECT 1 FROM "user" WHERE role = 'admin' AND NOT banned) THEN
     RAISE EXCEPTION 'Nenhum administrador ativo no backup';
   END IF;
 

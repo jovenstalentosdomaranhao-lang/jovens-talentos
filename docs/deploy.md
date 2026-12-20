@@ -6,11 +6,10 @@ fontes no fim do documento antes de criar as contas.
 **Decisão (20/12/2026): Vercel + Neon, com HTTPS.**
 
 **Resumo da recomendação:** manter o PostgreSQL, usar o **Neon (plano gratuito,
-região São Paulo)** como banco e a **Vercel (plano Hobby)** como hospedagem, e fazer
-o **backup diário com GitHub Actions num repositório PRIVADO**, enviando a cópia
-criptografada para o **Cloudflare R2** e testando a restauração todo mês de forma
-automática. Custo: **R$ 0 por mês**. Trocar para SQLite ou planilha dá mais trabalho
-e não deixa o backup mais seguro.
+região São Paulo)** como banco e a **Vercel (plano Hobby)** como hospedagem, e fazer o
+**backup diário com GitHub Actions**, guardado com senha num repositório **privado** e
+com a restauração testada todo dia. Custo: **R$ 0 por mês**, mais o domínio. Trocar para
+SQLite ou planilha dá mais trabalho e não deixa o backup mais seguro.
 
 ---
 
@@ -20,8 +19,8 @@ e não deixa o backup mais seguro.
 
 | # | O que falta | Onde está | O que fazer |
 |---|---|---|---|
-| 1 | ~~Backup automático~~ **Pronto** | `ops/backup/workflows/backup.yml` | Backup diário criptografado para o R2, rodando num repositório privado. Falta só configurar (seção 4). Precisa existir **antes** de digitar o primeiro dado real. |
-| 2 | ~~Teste de restauração~~ **Pronto** | `ops/backup/workflows/teste-restauracao.yml`, `ops/backup/restaurar-local.sh` | Automático toda segunda-feira, e também à mão. O script local foi testado com o banco de desenvolvimento. |
+| 1 | ~~Backup automático~~ **Pronto** | `ops/backup/backup.yml` | Cópia diária com senha, guardada num repositório privado. Falta só configurar (seção 4). Precisa existir **antes** de digitar o primeiro dado real. |
+| 2 | ~~Teste de restauração~~ **Pronto** | `ops/backup/backup.yml`, `ops/backup/restaurar-local.sh` | Automático, logo depois de cada cópia, e também à mão. |
 | 3 | **Variáveis de produção** | `.env.example` | `DATABASE_URL` (endereço do Neon **com pooler**), `BETTER_AUTH_SECRET` (novo, gerado com `openssl rand -base64 32`, nunca o do `.env` local), `BETTER_AUTH_URL` (o endereço público, ex.: `https://jovens-talentos.vercel.app`). |
 | 4 | **Migrações** no banco novo | `drizzle/0000_estrutura.sql`, `drizzle/0001_regras_e_views.sql` | Rodar `npm run db:migrate` uma vez apontando para o Neon (endereço **direto**, sem pooler). A 0001 cria a extensão `btree_gist`; o Neon a oferece, mas confira com `select * from pg_available_extensions where name = 'btree_gist'`. |
 | 5 | **Primeiro Administrador** | — | Toda conta nova nasce pendente e só um admin aprova; o banco novo não tem nenhum. **O seed NÃO roda em produção** (ele cria contas de teste com `senha123` e 24 alunos fictícios). Decisão: o coordenador se cadastra pelo site e uma vez só, no editor SQL do Neon, roda `update "user" set role = 'admin' where email = '<e-mail dele>';`. A senha é digitada só por ele. |
@@ -47,10 +46,10 @@ e não deixa o backup mais seguro.
 
 | | **(a) Postgres gratuito + Vercel** (recomendada) | **(a') Postgres gratuito + Netlify** | **(b1) SQLite num VPS** (Hetzner) | **(b2) SQLite num volume** (Fly.io / Railway) | **(b3) Turso** (SQLite hospedado) | **(c) Planilha CSV/Excel** |
 |---|---|---|---|---|---|---|
-| **Custo por mês** | R$ 0 (Neon Free + Vercel Hobby + R2 Free) | R$ 0 (Netlify Free: 300 créditos/mês) | ~€ 4–6 (≈ R$ 25–40) | Fly: a partir de ~US$ 2,19 + volume; Railway: US$ 5 | R$ 0 (Free: 5 GB, 100 bancos) | R$ 0 |
+| **Custo por mês** | R$ 0 (Neon Free + Vercel Hobby + GitHub) | R$ 0 (Netlify Free: 300 créditos/mês) | ~€ 4–6 (≈ R$ 25–40) | Fly: a partir de ~US$ 2,19 + volume; Railway: US$ 5 | R$ 0 (Free: 5 GB, 100 bancos) | R$ 0 |
 | **Esforço para hoje** | Baixo: o código já é Postgres | Baixo, mas o adaptador de Next.js da Netlify pode atrasar em relação ao Next 16.5 | Alto: reescrever o banco **e** administrar um servidor Linux (atualizações, HTTPS, firewall) | Alto: reescrever o banco + Docker + volume | Alto: reescrever o banco | Inviável: reescrever o sistema inteiro |
-| **Backup** | `pg_dump` diário para o R2 (fora do provedor) + restauração pontual do próprio Neon (algumas horas) | Igual à (a) | Litestream copia o arquivo para o R2 a cada segundo; ou cópia diária do arquivo | Igual à b1 | Restauração de 1 dia no Free; backup externo precisa de script próprio | Cópia do arquivo; sem histórico de quem mudou o quê |
-| **Restauração** | `pg_restore` num banco vazio (testada todo mês) | Igual | `litestream restore` | Igual | Exportar/importar manual | Copiar o arquivo de volta |
+| **Backup** | `pg_dump` diário para um repositório privado no GitHub (fora do provedor) + restauração pontual do próprio Neon (algumas horas) | Igual à (a) | Litestream copia o arquivo para o R2 a cada segundo; ou cópia diária do arquivo | Igual à b1 | Restauração de 1 dia no Free; backup externo precisa de script próprio | Cópia do arquivo; sem histórico de quem mudou o quê |
+| **Restauração** | `pg_restore` num banco vazio (testada todo dia) | Igual | `litestream restore` | Igual | Exportar/importar manual | Copiar o arquivo de volta |
 | **Riscos** | Neon Free: 1 GB por projeto (o sistema usa poucos MB). Vercel Hobby é para uso não comercial (projeto de extensão, sem fins lucrativos: atende). | Se passar dos créditos, **o site fica suspenso até o fim do mês** | Você vira o administrador do servidor; se o disco quebrar sem backup, perde tudo | Volume fica preso a uma máquina; preço muda (Fly subiu em out/2026) | Turso está passando para a Supabase: futuro dos planos incerto | Dois tutores gravando ao mesmo tempo corrompem/perdem dados; sem regras (75%, sobreposição de níveis); sem login seguro |
 | **Escalar depois** | Trocar Free → plano pago no mesmo provedor, **sem mudar código**; ou levar o dump para qualquer Postgres (Supabase, RDS, VPS) | Igual | Migrar de SQLite para Postgres é reescrever de novo | Igual b1 | Igual b1 | Recomeçar do zero |
 
@@ -111,61 +110,43 @@ sobrescreverem a chamada um do outro, não garante as regras (75%, níveis, nota
 
 ## 4. Backup (prioridade número 1)
 
-### Regras
-1. **Fora do provedor.** O Neon tem restauração pontual de algumas horas, mas se a
-   conta for bloqueada ou apagada, ela vai junto. Por isso a cópia diária vai para o
-   Cloudflare R2, outra empresa.
-2. **Num repositório PRIVADO.** Duas razões:
-   - no repositório público, os *artifacts* e os logs do GitHub Actions podem ser vistos
-     por qualquer pessoa: um dump ali vazaria dados de menores;
-   - no repositório público, o GitHub **desliga sozinho** os agendamentos depois de 60
-     dias sem commits. O backup pararia em silêncio nas férias. Em repositório privado
-     essa regra não vale.
-   
-   Criar `jovens-talentos-backup` (privado), só com o workflow. O plano gratuito dá
-   2.000 minutos por mês em repositório privado; o backup usa ~1 minuto por dia.
-3. **Criptografado.** O dump é criptografado com `age` **antes** de sair do
-   GitHub. A chave privada fica com o coordenador e com vocês dois, fora da nuvem
-   (pen drive + gerenciador de senhas). Sem ela, o backup não abre.
-4. **Guardar tudo.** O banco tem poucos MB: um dump por dia durante anos não chega
-   perto dos 10 GB gratuitos do R2. Não apagar nenhum. No fim de cada semestre, o
-   coordenador baixa uma cópia para um lugar dele (Google Drive da UFMA, por exemplo),
-   que serve de terceira cópia para depois de 2027.
-5. **Mesma versão do Postgres.** O `pg_dump` precisa ser da versão 18, igual ao banco
-   (o projeto do Neon foi criado com o Postgres 18). Os workflows usam a imagem Docker
-   `postgres:18` por isso.
-6. **Restaurar fora do Neon.** O dump do Neon traz linhas `SET (pg_attver=...)`, uma
-   opção interna das colunas que só o Neon entende. O teste de restauração e o script
-   local tiram essas linhas antes de restaurar (elas não têm dados). Testado em
-   20/12/2026 com o banco real do Neon.
+Guia de configuração: [`ops/backup/README.md`](../ops/backup/README.md).
 
-### Como funciona
-
-O passo a passo completo da configuração está em [`ops/backup/README.md`](../ops/backup/README.md).
+Decisão (20/12/2026): guardar as cópias **só no GitHub**, num repositório privado. O
+plano anterior usava também o Cloudflare R2; foi simplificado para não criar mais uma
+conta.
 
 ```
-Todo dia às 3h (GitHub Actions, repositório privado)
-  └─ pg_dump (postgres:18)  ← endereço DIRETO do Neon (sem pooler)
-  └─ confere se o arquivo abre e tem as tabelas principais
-  └─ criptografa com age
-  └─ envia para o R2: backups/2026/12/jt-2026-12-21-0300.dump.age
+Todo dia, por volta das 3h (GitHub Actions, repositório privado)
+  └─ copia o banco com pg_dump, pelo endereço DIRETO do Neon
+  └─ protege o arquivo com senha (AES-256)
+  └─ salva em backups/2026/12/jt-2026-12-21-0300.dump.gpg
+  └─ abre o arquivo salvo, restaura num Postgres 18 vazio e roda verificar.sql
+  └─ avisa se a cópia ficou com menos da metade do tamanho da anterior
 
-Toda segunda-feira às 6h
-  └─ baixa o backup mais recente (e falha se ele tiver mais de 2 dias: o diário parou?)
-  └─ descriptografa e restaura num Postgres 18 vazio
-  └─ roda ops/backup/verificar.sql: 14 tabelas, 3 views, regra dos níveis,
-     3 níveis, 4 disciplinas e um administrador ativo
-
-Se qualquer um falhar, o GitHub manda e-mail.
+Se algo falhar, o GitHub manda e-mail.
 ```
 
-O teste à mão, para mostrar na apresentação (precisa do Docker aberto):
+### Por que assim
+1. **Fora do Neon.** Se a conta do Neon for bloqueada ou apagada, as cópias continuam.
+2. **Repositório privado.** As cópias têm dados de menores de idade. Além disso, em
+   repositório público o GitHub desliga os agendamentos depois de 60 dias sem commits.
+3. **Com senha.** Quem conseguir o arquivo não abre sem ela. A senha fica no gerenciador
+   de senhas e com o coordenador: sem ela, nenhuma cópia abre.
+4. **Guardar tudo.** Cada cópia tem poucos KB; não é preciso apagar nenhuma.
+5. **Postgres 18**, a mesma versão do Neon. O dump do Neon traz linhas
+   `SET (pg_attver=...)`, que só o Neon entende; a restauração tira essas linhas, que
+   não têm dados.
+
+**Limite conhecido:** se a conta ou o repositório do GitHub forem apagados, as cópias
+vão junto.
+
+O teste à mão, para mostrar na apresentação (só precisa do Docker aberto):
 
 ```bash
-ops/backup/restaurar-local.sh ~/Downloads/jt-2026-12-21-0300.dump.age chave-backup.txt
+ops/backup/restaurar-local.sh ~/Downloads/jt-2026-12-21-0300.dump.gpg
 ```
 
-Ele sobe um Postgres vazio, restaura, mostra as contagens e apaga tudo no fim.
 Anotar cada teste em [`docs/restauracoes.md`](restauracoes.md).
 
 ---
@@ -212,8 +193,8 @@ Os passos marcados **(vocês)** são de criar conta e colar credenciais: só voc
    ```
    **Nunca rodar o seed** no banco de produção.
 5. **(vocês)** Configurar o **backup** seguindo [`ops/backup/README.md`](../ops/backup/README.md):
-   chaves `age`, bucket no R2, repositório privado e segredos. Rodar o backup e o teste
-   de restauração à mão uma vez e conferir o arquivo no R2.
+   repositório privado, dois arquivos e dois segredos. Rodar uma vez à mão e conferir se
+   o arquivo apareceu na pasta `backups/`.
 6. **(vocês)** Fazer o **teste de restauração à mão** (`ops/backup/restaurar-local.sh`)
    e anotar em `docs/restauracoes.md`.
 7. **(vocês)** Criar conta na **Vercel**, importar o repositório do GitHub e colar as
@@ -252,7 +233,6 @@ Os passos marcados **(vocês)** são de criar conta e colar credenciais: só voc
 - Supabase, pausa de projetos gratuitos: <https://supabase.com/docs/guides/platform/free-project-pausing>
 - Vercel, plano Hobby: <https://vercel.com/docs/plans/hobby>, <https://vercel.com/docs/functions/limitations>
 - Netlify, plano gratuito por créditos: <https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/credit-based-pricing-plans/>
-- Cloudflare R2, preços: <https://developers.cloudflare.com/r2/pricing/>
 - Turso, preços: <https://turso.tech/pricing>
 - Fly.io, preços 2026: <https://fly.io/pricing-update/>
 - Railway, planos: <https://docs.railway.com/pricing/plans>
