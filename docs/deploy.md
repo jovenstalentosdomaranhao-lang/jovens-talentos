@@ -192,9 +192,9 @@ Os passos marcados **(vocês)** são de criar conta e colar credenciais: só voc
    set -a; . ./.env.neon; set +a; DATABASE_URL="$DATABASE_URL_UNPOOLED" npm run db:migrate
    ```
    **Nunca rodar o seed** no banco de produção.
-5. **(vocês)** Configurar o **backup** seguindo [`ops/backup/README.md`](../ops/backup/README.md):
-   repositório privado, dois arquivos e dois segredos. Rodar uma vez à mão e conferir se
-   o arquivo apareceu na pasta `backups/`.
+5. ~~**Backup** diário.~~ **Pronto (20/12/2026).** Roda no repositório privado
+   `jovens-talentos-backup`, na conta do projeto. A primeira execução copiou o banco,
+   salvou o arquivo e restaurou com sucesso. Guia: [`ops/backup/README.md`](../ops/backup/README.md).
 6. **(vocês)** Fazer o **teste de restauração à mão** (`ops/backup/restaurar-local.sh`)
    e anotar em `docs/restauracoes.md`.
 7. **(vocês)** Criar conta na **Vercel**, importar o repositório do GitHub e colar as
