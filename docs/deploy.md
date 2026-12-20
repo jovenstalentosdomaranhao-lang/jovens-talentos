@@ -202,8 +202,12 @@ Os passos marcados **(vocês)** são de criar conta e colar credenciais: só voc
    `BETTER_AUTH_URL` (o endereço que a Vercel der, com `https://`). Deploy.
    - Marcar as variáveis **só no ambiente "Production"**. Assim as versões de teste
      (*preview*) que a Vercel cria a cada branch não mexem no banco real.
-   - Em *Settings → Functions*, escolher a região **São Paulo (`gru1`)**, a mesma do
-     Neon. Na região padrão (EUA), cada consulta atravessaria o continente.
+   - A região **São Paulo (`gru1`)**, a mesma do Neon, está definida no `vercel.json`.
+     O plano grátis permite uma região só. Na padrão (EUA), cada consulta atravessaria
+     o continente.
+   - O projeto da Vercel precisa estar ligado ao repositório `jovens-talentos` da
+     **conta do projeto**. O `git push` deste computador envia para ele e para a cópia
+     na conta pessoal.
    - **HTTPS:** a Vercel gera e renova o certificado sozinha, no `.vercel.app` e em
      domínio próprio. O Better Auth liga os cookies seguros porque o `BETTER_AUTH_URL`
      começa com `https://`. A ligação com o Neon já é criptografada (`sslmode=require`
