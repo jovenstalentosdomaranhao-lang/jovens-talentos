@@ -1,10 +1,20 @@
+import Image from "next/image";
+import logo from "@/assets/logo.png";
+import logoClara from "@/assets/logo-clara.png";
+import marca from "@/assets/marca.png";
 import { cn } from "@/lib/utils";
 
-export function Marca({ className, clara }: { className?: string; clara?: boolean }) {
+// Versão compacta, para o menu: a logo inteira ficaria ilegível nessa altura.
+export function Marca({ className }: { className?: string }) {
   return (
-    <span className={cn("flex items-center gap-2.5 font-heading text-[15px] font-semibold", clara && "text-white", className)}>
-      <span className="grid size-8 place-items-center rounded-lg bg-marca text-xs font-bold text-white" aria-hidden>JT</span>
+    <span className={cn("flex items-center gap-2.5 font-heading text-[15px] font-semibold", className)}>
+      <Image src={marca} alt="" loading="eager" className="size-9 rounded-lg" />
       Jovens Talentos
     </span>
   );
+}
+
+// Logo completa, para as telas de entrada. `clara` é a versão para fundo escuro.
+export function Logo({ className, clara }: { className?: string; clara?: boolean }) {
+  return <Image src={clara ? logoClara : logo} alt="Jovens Talentos do Maranhão" className={cn("h-28 w-auto", className)} loading="eager" />;
 }
