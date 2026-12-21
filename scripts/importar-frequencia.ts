@@ -18,7 +18,9 @@
  * - Recusa tudo se já houver aula do nível em alguma das datas.
  *
  * Uso:
- *   npm run db:frequencia -- <planilha.csv> --ano 2026 --admin <e-mail> [--corrigir 27/10=28/10,31/11=30/11] [--gravar]
+ *   npm run db:frequencia -- <planilha.csv> --ano 2026 --admin <e-mail> [--ignorar 27/10,31/11] [--corrigir 04/12=05/12] [--gravar]
+ *
+ * --ignorar: datas da planilha que ficam de fora. --corrigir: troca a data escrita pela certa.
  */
 import "dotenv/config";
 import { readFileSync } from "node:fs";
@@ -39,7 +41,7 @@ const MOTIVO_FJ = "Falta justificada (registrada na planilha da coordenação)";
 function argumentos() {
   const a = process.argv.slice(2);
   const valor = (f: string) => { const i = a.indexOf(f); return i >= 0 ? a[i + 1] : undefined; };
-  const comValor = ["--ano", "--admin", "--corrigir"];
+  const comValor = ["--ano", "--admin", "--corrigir", "--ignorar"];
   const arquivo = a.find((x, i) => !x.startsWith("--") && !comValor.includes(a[i - 1]));
   const ano = Number(valor("--ano"));
   const admin = valor("--admin")?.trim().toLowerCase();
@@ -50,7 +52,13 @@ function argumentos() {
     if (!de || !para) throw new Error(`Correção inválida: ${par}`);
     correcoes.set(de, para);
   }
-  return { arquivo, ano, admin, correcoes, gravar: a.includes("--gravar") };
+  const ignorar = new Set<string>();
+  for (const s of (valor("--ignorar") ?? "").split(",").filter(Boolean)) {
+    const dm = normalizarData(s);
+    if (!dm) throw new Error(`Data inválida em --ignorar: ${s}`);
+    ignorar.add(dm);
+  }
+  return { arquivo, ano, admin, correcoes, ignorar, gravar: a.includes("--gravar") };
 }
 
 function normalizarData(s: string) {
@@ -79,7 +87,7 @@ function lerCsv(texto: string) {
 const chave = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toUpperCase();
 
 async function main() {
-  const { arquivo, ano, admin, correcoes, gravar } = argumentos();
+  const { arquivo, ano, admin, correcoes, ignorar, gravar } = argumentos();
   const problemas: string[] = [];
   const linhas = lerCsv(readFileSync(arquivo, "utf8"));
 
@@ -92,13 +100,15 @@ async function main() {
   const colunas: { col: number; data: string; rotulo: string }[] = [];
   for (let c = 3; c < cab.length; c++) {
     const dm = normalizarData(cab[c] ?? "");
-    if (!dm) continue;
+    if (!dm || ignorar.has(dm)) continue;
     const final = correcoes.get(dm) ?? dm;
     const [d, m] = final.split("/").map(Number);
     const dt = new Date(Date.UTC(ano, m - 1, d));
     if (dt.getUTCMonth() !== m - 1) { problemas.push(`a data ${final} não existe`); continue; }
     colunas.push({ col: c, data: dt.toISOString().slice(0, 10), rotulo: final });
   }
+  const datasDaPlanilha = new Set(cab.slice(3).map((x) => normalizarData(x ?? "")));
+  for (const dm of ignorar) if (!datasDaPlanilha.has(dm)) problemas.push(`--ignorar ${dm}: essa data não está na planilha`);
   for (const de of correcoes.keys()) if (!colunas.some((c) => normalizarData(cab[c.col])! === de)) problemas.push(`correção de ${de}: essa data não está na planilha`);
 
   // Alunos: linhas com nome na coluna B depois do cabeçalho (pula a linha dos dias da semana).
