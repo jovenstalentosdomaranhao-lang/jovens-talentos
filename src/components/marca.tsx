@@ -1,13 +1,14 @@
 import Image from "next/image";
 import logo from "@/assets/logo.png";
 import logoClara from "@/assets/logo-clara.png";
+import logoMenu from "@/assets/logo-menu.png";
 import { cn } from "@/lib/utils";
 
 // Logo e nome, para o menu.
 export function Marca({ className }: { className?: string }) {
   return (
     <span className={cn("flex items-center gap-2.5 font-heading text-[15px] font-semibold", className)}>
-      <Image src={logo} alt="" loading="eager" className="-my-1 h-14 w-auto" />
+      <Image src={logoMenu} alt="" loading="eager" className="-my-1 size-14 rounded-md" />
       Jovens Talentos
     </span>
   );
