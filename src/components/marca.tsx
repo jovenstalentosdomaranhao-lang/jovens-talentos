@@ -4,11 +4,11 @@ import logoClara from "@/assets/logo-clara.png";
 import marca from "@/assets/marca.png";
 import { cn } from "@/lib/utils";
 
-// Versão compacta, para o menu: a logo inteira ficaria ilegível nessa altura.
+// Versão compacta, para o menu: sem "do Maranhão", que ficaria ilegível nessa altura.
 export function Marca({ className }: { className?: string }) {
   return (
     <span className={cn("flex items-center gap-2.5 font-heading text-[15px] font-semibold", className)}>
-      <Image src={marca} alt="" loading="eager" className="size-9 rounded-lg" />
+      <Image src={marca} alt="" loading="eager" className="h-11 w-auto" />
       Jovens Talentos
     </span>
   );
