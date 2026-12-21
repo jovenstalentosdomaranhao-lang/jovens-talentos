@@ -1,14 +1,13 @@
 import Image from "next/image";
 import logo from "@/assets/logo.png";
 import logoClara from "@/assets/logo-clara.png";
-import marca from "@/assets/marca.png";
 import { cn } from "@/lib/utils";
 
-// Versão compacta, para o menu: sem "do Maranhão", que ficaria ilegível nessa altura.
+// Logo e nome, para o menu.
 export function Marca({ className }: { className?: string }) {
   return (
     <span className={cn("flex items-center gap-2.5 font-heading text-[15px] font-semibold", className)}>
-      <Image src={marca} alt="" loading="eager" className="h-11 w-auto" />
+      <Image src={logo} alt="" loading="eager" className="-my-1 h-14 w-auto" />
       Jovens Talentos
     </span>
   );
