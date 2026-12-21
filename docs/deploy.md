@@ -1,5 +1,9 @@
 # Pôr o Jovens Talentos em produção
 
+> **Documento histórico.** O sistema está em produção desde 20/12/2026, com domínio próprio e
+> alunos reais. Este texto guarda o porquê das decisões; as listas do que "falta" são da época.
+> Para a situação atual, veja [Produção](../README.md#produção) e [Backup](../README.md#backup) no README.
+
 Levantamento feito em 20/12/2026. Preços e limites de serviços mudam: confira as
 fontes no fim do documento antes de criar as contas.
 
@@ -29,7 +33,7 @@ SQLite ou planilha dá mais trabalho e não deixa o backup mais seguro.
 
 | # | O que falta | Onde está | O que fazer |
 |---|---|---|---|
-| 6 | ~~**Importação dos dados reais** (RF21)~~ | `scripts/importar-alunos.ts` (`npm run db:importar`) | Lê a planilha da coordenação **de fora do repositório**, confere tudo sem gravar e só grava com `--gravar`, numa transação, registrando no histórico o administrador indicado. Não mostra nomes na tela. O ano escolar fica vazio e é preenchido depois, na tela Editar. |
+| 6 | ~~**Importação dos dados reais**~~ | `scripts/importar-alunos.ts` (`npm run db:importar`) | Lê a planilha da coordenação **de fora do repositório**, confere tudo sem gravar e só grava com `--gravar`, numa transação, registrando no histórico o administrador indicado. Não mostra nomes na tela. O ano escolar fica vazio e é preenchido depois, na tela Editar. |
 | 7 | ~~Esqueci a senha~~ **Pronto** | `src/components/admin/usuario-acoes.tsx`, `redefinirSenha` em `src/server/actions/escola.ts` | Botão "Redefinir senha" na tela de usuários: o admin digita uma senha nova e a passa para a pessoa. As sessões abertas dela são encerradas, e o histórico registra a troca sem guardar a senha. |
 | 8 | ~~Conexão em serverless~~ **Pronto** | `src/server/db/index.ts` | `Pool` com no máximo 5 conexões em produção e fechamento das conexões paradas em 10 s. Na Vercel, a `DATABASE_URL` precisa ser o endereço **com pooler** do Neon (`...-pooler...`). |
 | 9 | **Limite de tentativas de login** em memória | `src/server/auth.ts` (`rateLimit`) | Em serverless cada instância tem sua contagem; continua funcionando, só fica mais fraco. Opcional: `rateLimit: { storage: "database", ... }` (exige uma tabela nova via migração). Com poucos usuários, pode ficar para depois. |
@@ -141,7 +145,7 @@ Se algo falhar, o GitHub manda e-mail.
 **Limite conhecido:** se a conta ou o repositório do GitHub forem apagados, as cópias
 vão junto.
 
-O teste à mão, para mostrar na apresentação (só precisa do Docker aberto):
+O teste à mão (só precisa do Docker aberto):
 
 ```bash
 ops/backup/restaurar-local.sh ~/Downloads/jt-2026-12-21-0300.dump.gpg
@@ -156,7 +160,7 @@ Anotar cada teste em [`docs/restauracoes.md`](restauracoes.md).
 Decisão: comprar um **`.com.br` no [Registro.br](https://registro.br)** (R$ 40 por ano).
 
 - Registrar no **CPF do coordenador**, com um e-mail que ele leia, para o projeto não
-  perder o domínio quando vocês se formarem.
+  perder o domínio quando a equipe mudar.
 - Pagar vários anos de uma vez, ou ligar a renovação automática. Domínio vencido sai
   do ar e outra pessoa pode registrá-lo.
 - Ligar à Vercel: em *Settings → Domains → Add*, digitar o domínio. A Vercel mostra

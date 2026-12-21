@@ -1,4 +1,4 @@
-// Tabela de permissões da Entrega 2 (seção 6.2), em um só lugar.
+// Tabela de permissões, em um só lugar.
 export type Papel = "pendente" | "tutor" | "admin";
 
 export const PODE = {

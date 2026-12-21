@@ -4,6 +4,10 @@ Todo dia, por volta das 3h, o GitHub copia o banco do Neon, protege a cópia com
 senha e a salva num **repositório privado**. Logo depois, abre o arquivo salvo,
 restaura num banco vazio e confere se está tudo lá. Se algo falhar, chega um e-mail.
 
+**Para o dia a dia** (conferir, fazer, baixar e abrir uma cópia), siga o
+[passo a passo do README principal](../../README.md#backup). Este guia é para configurar do
+zero e para restaurar de verdade. O backup já está configurado e funcionando.
+
 | Arquivo | Para que serve |
 |---|---|
 | `backup.yml` | O backup diário com o teste de restauração |
@@ -37,7 +41,7 @@ restaura num banco vazio e confere se está tudo lá. Se algo falhar, chega um e
 
 Não troque a senha sem necessidade: cada cópia só abre com a senha que valia no dia.
 
-## Teste de restauração à mão (para a apresentação)
+## Teste de restauração à mão
 
 Baixe um arquivo da pasta `backups/` e rode, com o Docker aberto:
 ```bash

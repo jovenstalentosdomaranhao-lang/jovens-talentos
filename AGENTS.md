@@ -1,3 +1,14 @@
+# Jovens Talentos
+
+Leia o [`README.md`](README.md) antes de mudar qualquer coisa: ele traz as regras do programa, a produção, o backup e a documentação técnica. Responda em português, em linguagem simples.
+
+- O repositório é público e os alunos são menores de idade: nunca versione nem mostre dados reais, senhas ou endereços de banco.
+- Trabalhe no banco local. Não acesse nem altere a produção sem um pedido claro da pessoa, e faça um backup antes.
+- Nunca rode `npm run db:seed` em produção.
+- Um envio para a `main` publica o site: pergunte antes. Antes de enviar, rode `npm run typecheck`, `npm run lint`, `npm test` e `npm run build`.
+- Toda query e Server Action confere o papel com `exigirPapel()`. Toda escrita valida com Zod e grava em `historico`, na mesma transação.
+- Mudança de tabela é por migração nova; não edite as já aplicadas.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

@@ -1,4 +1,4 @@
-// Regras de cálculo (Entrega 2, regras 6 e 8). Os mesmos cálculos existem nas views SQL.
+// Regras de cálculo (nota e frequência). Os mesmos cálculos existem nas views SQL.
 export const META_FREQUENCIA = 0.75;
 
 /** Nota do simulado: total de 0 a 40 dividido por 4, com uma casa decimal (27 → 6,8). */

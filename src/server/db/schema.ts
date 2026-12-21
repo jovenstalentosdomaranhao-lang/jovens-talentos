@@ -1,4 +1,4 @@
-// Esquema do banco (Drizzle ORM). Segue a modelagem da Entrega 2:
+// Esquema do banco (Drizzle ORM). Modelo do sistema:
 // 10 tabelas do domínio + 4 do Better Auth. As views e a restrição de
 // períodos sobrepostos estão na migração SQL drizzle/0001_regras_e_views.sql.
 import { sql } from "drizzle-orm";

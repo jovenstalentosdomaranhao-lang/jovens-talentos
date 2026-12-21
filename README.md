@@ -1,9 +1,185 @@
 # Jovens Talentos
 
-Sistema de frequência e simulados do treinamento olímpico **Jovens Talentos do Maranhão** (UFMA Codó). Ele registra a chamada de cada aula e os pontos de cada questão dos simulados, e mostra quem está abaixo dos 75% de frequência exigidos pela bolsa.
+Sistema de frequência e simulados do treinamento olímpico **Jovens Talentos do Maranhão** (UFMA Codó). Ele registra a chamada de cada aula e os pontos de cada questão dos simulados, calcula frequência e notas, gera os relatórios e mostra quem está abaixo dos 75% de frequência exigidos pela bolsa.
 
-Projeto da disciplina Desenvolvimento Front-End com Next.js (IFMA, Campus Timon).
-**Dupla:** Sérgio Guthyerres e Alexandre Martins.
+**Site:** <https://www.xn--jovenstalentosdomaranho-s7b.com.br> (no navegador, dá para digitar `jovenstalentosdomaranhão.com.br`, com o til)
+
+Desenvolvido por Sérgio Guthyerres e Alexandre Martins.
+
+| Quero... | Vá para |
+| --- | --- |
+| Usar uma IA para entender ou mudar o sistema | [Trabalhar com uma IA](#trabalhar-com-uma-ia) |
+| Saber como frequência, notas e alertas são calculados | [Regras do programa](#regras-do-programa) |
+| Entender, fazer, baixar ou abrir um backup | [Backup, passo a passo](#backup) |
+| Saber onde o site está hospedado e como publicar | [Produção](#produção) |
+| Rodar no meu computador | [Como executar](#como-executar) |
+| Importar planilhas da coordenação | [Importar planilhas](#importar-planilhas) |
+| Ver banco, rotas e diagramas | [Documentação técnica](#documentação-técnica) |
+
+## Trabalhar com uma IA
+
+Abra a pasta do projeto num agente que lê arquivos (Claude Code, Codex, Cursor ou parecido) e comece com um pedido assim:
+
+```text
+Leia o README.md e o AGENTS.md antes de qualquer coisa. Depois me explique, em
+linguagem simples, como o sistema funciona. Não mude arquivos, não acesse o banco de
+produção e não publique nada sem me perguntar.
+```
+
+Exemplos de pedidos: "explique como a frequência é calculada e em que arquivo", "adicione o telefone do responsável ao cadastro do aluno, testando só no banco local", "confira se o backup de hoje funcionou".
+
+### Regras para quem mexer no código, pessoa ou IA
+
+1. **Dados de alunos são de menores de idade.** Planilhas, cópias do banco, nomes e prints nunca entram neste repositório, que é público. Também não cole esses dados numa IA sem necessidade.
+2. **Senhas e endereços de banco ficam só no `.env`, na Vercel e nos segredos do GitHub.** Nunca no código, no README ou numa conversa.
+3. **Teste no banco local** (Docker), que tem dados fictícios. O `.env` deve apontar para `localhost`.
+4. **Nunca rode `npm run db:seed` em produção:** ele cria contas de teste e alunos inventados.
+5. **Antes de mudar algo no banco de produção,** rode um [backup](#backup) e confira se ele terminou bem.
+6. **Um envio para a `main` publica o site.** Antes, rode `npm run typecheck`, `npm run lint`, `npm test` e `npm run build`.
+7. **Mudança de tabela é sempre por migração:** altere `src/server/db/schema.ts` e rode `npm run db:generate`. Não edite uma migração que já foi aplicada. Views e regras especiais ficam em SQL, em `drizzle/`.
+8. **Toda leitura e escrita nova confere o papel** com `exigirPapel()`. Toda escrita também valida com Zod e grava em `historico`, na mesma transação.
+9. **Aluno não é apagado:** é desligado, com motivo e data.
+10. **O Next.js 16 mudou em relação a versões antigas.** Consulte `node_modules/next/dist/docs/` antes de escrever código, como pede o [`AGENTS.md`](AGENTS.md).
+
+### Onde mexer
+
+| Para mudar | Arquivo |
+| --- | --- |
+| Quem pode fazer o quê | `src/lib/permissoes.ts` |
+| Meta de 75% e cálculo da nota | `src/lib/calculos.ts` **e** as views em `drizzle/` (o cálculo existe nos dois) |
+| Campos e mensagens dos formulários | `src/lib/validations/` e o formulário em `src/components/` |
+| O que cada botão grava | `src/server/actions/escola.ts` |
+| O que cada tela mostra | `src/server/queries/` e a página em `src/app/(app)/` |
+| PDFs e planilhas gerados | `src/server/relatorios/` e `src/app/api/relatorios/[tipo]/route.ts` |
+| Logo e cores | `src/assets/`, `src/components/marca.tsx` e `src/app/globals.css` |
+
+## Regras do programa
+
+| Regra | Como o sistema faz |
+| --- | --- |
+| Níveis | Nível 1: 6º e 7º ano. Nível 2: 8º e 9º. Nível 3: Ensino Médio. O aluno fica em um nível por vez, e o sistema guarda o período em cada um. |
+| Disciplinas | Geometria, Teoria dos Números, Combinatória e Álgebra |
+| Frequência | Presenças ÷ aulas com chamada em que o aluno foi registrado. **Falta justificada não conta como presença.** |
+| Meta | Abaixo de 75% gera alerta. Exatos 75% não geram. |
+| Quem entra na chamada | Alunos ativos que estavam no nível na data da aula. Quem não for marcado é salvo com falta. |
+| Nota do simulado | 4 questões, uma por disciplina, de 0 a 10. Total ÷ 4, com uma casa (27 pontos = 6,8). |
+| Faltou ao simulado | Fica com nota zero e entra na média |
+| Alertas do Início | Frequência abaixo de 75% e 2 simulados seguidos sem fazer |
+| Bolsa | O aluno é bolsista (com a fundação, como FAPEMA) ou voluntário |
+
+## Produção
+
+| O quê | Onde fica |
+| --- | --- |
+| Site | Vercel, em São Paulo (`gru1`, definido no `vercel.json`), com HTTPS automático |
+| Banco | Neon, PostgreSQL 18, em São Paulo |
+| Código que publica o site | `jovens-talentos`, na conta do GitHub do projeto (`jovenstalentosdomaranhao-lang`) |
+| Cópias do banco | `jovens-talentos-backup`, repositório **privado** na mesma conta |
+| Domínio | Registro.br. Precisa ser renovado: vencido, o site sai do ar. |
+
+O repositório em `SergioGuthyerres/jovens-talentos` é uma cópia do código e não publica o site.
+
+### Publicar uma mudança
+
+1. Teste no computador e rode as verificações da regra 6.
+2. Se houver migração nova, faça um backup e aplique-a no Neon **antes** de publicar, pelo endereço **direto** (sem `-pooler`). Com ele em `DATABASE_URL_UNPOOLED`, no arquivo `.env.neon`:
+   ```bash
+   set -a; . ./.env.neon; set +a; DATABASE_URL="$DATABASE_URL_UNPOOLED" npm run db:migrate
+   ```
+   O `.env.neon` não vem no repositório. Os endereços estão no painel do Neon, em *Connect*.
+3. Envie para a `main` do repositório do projeto. A Vercel publica sozinha.
+4. Abra o site e confira. Se algo quebrou, volte à versão anterior no painel da Vercel, em *Deployments*. Isso volta o código, não o banco.
+
+### Variáveis na Vercel (só em *Production*)
+
+| Variável | Valor |
+| --- | --- |
+| `DATABASE_URL` | Endereço do Neon **com** `-pooler` |
+| `BETTER_AUTH_SECRET` | Segredo do login. Se for trocado, todos precisam entrar de novo. |
+| `BETTER_AUTH_URL` | Endereço exato do site, com `https://` e `www`, sem barra no fim. **Se estiver errado, ninguém entra.** |
+
+Mudou uma variável? Faça um *Redeploy*: antes disso ela não vale. As decisões de hospedagem e os custos estão em [`docs/deploy.md`](docs/deploy.md).
+
+## Backup
+
+### Como funciona
+
+Todo dia, por volta das **3h**, sem ninguém precisar fazer nada, o GitHub Actions do repositório **privado** [`jovens-talentos-backup`](https://github.com/jovenstalentosdomaranhao-lang/jovens-talentos-backup):
+
+```mermaid
+flowchart LR
+  A[(Banco no Neon)] --> B["1 · Copia<br/>o banco inteiro"]
+  B --> C["2 · Protege<br/>com senha"]
+  C --> D["3 · Salva em<br/>backups/ANO/MÊS"]
+  D --> E["4 · Restaura num<br/>banco vazio de teste"]
+  E --> F{"5 · Está tudo lá?"}
+  F -->|sim| G[Execução verde]
+  F -->|não| H[Execução vermelha<br/>e e-mail do GitHub]
+```
+
+A conferência do passo 5 olha as tabelas, as regras do banco e se há um administrador ativo. Também acusa erro se a cópia tiver menos da metade do tamanho da anterior.
+
+Três coisas para guardar:
+
+- **Sem a senha do backup, nenhuma cópia abre.** Ela não está neste repositório nem pode ser recuperada. Guarde-a em dois lugares seguros e não a troque sem necessidade: cada cópia só abre com a senha do dia em que foi feita.
+- **Perda máxima:** o que foi lançado desde a última cópia, até cerca de um dia.
+- **Todas as cópias ficam na conta do GitHub.** Se ela for apagada, elas vão junto. Uma vez por mês, vale baixar uma cópia para um pen drive ou HD.
+
+### Conferir se o backup de hoje funcionou
+
+1. Entre no GitHub com a **conta do projeto** (com outra conta, a página dá erro 404).
+2. Abra [*Actions → Backup diário*](https://github.com/jovenstalentosdomaranhao-lang/jovens-talentos-backup/actions/workflows/backup.yml).
+3. A execução mais recente deve estar **verde** e ter a data de hoje. Clique nela para ver quantos alunos, aulas e presenças foram copiados.
+
+Se estiver vermelha, clique nela e veja em qual passo parou. Os avisos por e-mail são ligados em [*Settings → Notifications → Actions*](https://github.com/settings/notifications).
+
+### Fazer um backup agora
+
+Faça antes de qualquer mudança grande, como importar planilhas ou alterar o banco.
+
+1. Abra [*Actions → Backup diário*](https://github.com/jovenstalentosdomaranhao-lang/jovens-talentos-backup/actions/workflows/backup.yml) com a conta do projeto.
+2. Clique em **Run workflow** e confirme no botão verde.
+3. Espere cerca de 1 minuto e recarregue a página. Só siga em frente com a execução verde.
+
+### Baixar uma cópia
+
+1. Abra a pasta [`backups`](https://github.com/jovenstalentosdomaranhao-lang/jovens-talentos-backup/tree/main/backups) e escolha o ano e o mês.
+2. O nome traz a data e a hora de Fortaleza: `jt-2026-12-20-2352.dump.gpg` foi feita em 20/12/2026, às 23h52.
+3. Clique no arquivo e depois no botão de download (**Download raw file**).
+
+O arquivo está protegido: não abre no Excel nem com dois cliques. O próximo passo mostra como ver o conteúdo.
+
+### Abrir uma cópia e ver os dados
+
+Isto roda só no seu computador e **não mexe no site**. Você precisa do projeto já preparado ([Como executar](#como-executar)), do Docker aberto e da senha do backup. No Windows, use o terminal do WSL.
+
+1. Na pasta do projeto, rode o comando com o caminho do arquivo que você baixou, e digite a senha quando ele pedir (ela não aparece na tela):
+   ```bash
+   MANTER=1 ops/backup/restaurar-local.sh ~/Downloads/jt-2026-12-20-2352.dump.gpg
+   ```
+   No fim, deve aparecer **"Restauração OK"** com as contagens.
+2. Abra o sistema usando essa cópia:
+   ```bash
+   DATABASE_URL=postgresql://postgres:teste@localhost:5434/postgres npm run dev
+   ```
+3. Entre em <http://localhost:3000> com o e-mail e a senha que você usava no site **na data da cópia**. Tudo o que você mudar ali fica só na cópia.
+4. Ao terminar, aperte Ctrl+C e apague a cópia aberta e o arquivo baixado, porque os dados são reais:
+   ```bash
+   docker rm -f jt-restauro
+   rm ~/Downloads/jt-2026-12-20-2352.dump.gpg
+   ```
+
+Para só **testar** se a cópia abre, rode o comando do passo 1 sem o `MANTER=1`: ele confere e apaga tudo sozinho. Vale fazer isso de vez em quando e anotar em [`docs/restauracoes.md`](docs/restauracoes.md).
+
+### Recuperar dados perdidos
+
+| O que aconteceu | O que fazer |
+| --- | --- |
+| Alguém errou uma chamada, uma nota ou um cadastro | Não precisa de backup: veja o valor antigo em *Histórico* e corrija pela tela |
+| Sumiram alguns dados | Abra uma cópia de antes do problema (acima), confira os valores e lance de novo no site |
+| O banco inteiro foi perdido ou estragado | Siga [Se precisar restaurar de verdade](ops/backup/README.md#se-precisar-restaurar-de-verdade), que cria um banco novo **sem apagar o antigo** |
+
+Na dúvida, não apague nada: faça um backup do estado atual e peça ajuda antes de restaurar. A configuração do zero e os detalhes técnicos estão em [`ops/backup/README.md`](ops/backup/README.md).
 
 ## Tecnologias
 
@@ -13,7 +189,7 @@ Projeto da disciplina Desenvolvimento Front-End com Next.js (IFMA, Campus Timon)
 | Interface | Tailwind CSS 4, shadcn/ui (Base UI), ícones Lucide, toasts com Sonner |
 | Formulários | React Hook Form + Zod (o mesmo esquema valida no navegador e no servidor) |
 | Autenticação | Better Auth (e-mail e senha, plugin `admin` para papéis e bloqueio) |
-| Banco | PostgreSQL 17 + Drizzle ORM (migrações versionadas em `drizzle/`) |
+| Banco | PostgreSQL (18 em produção, 17 no Docker local) + Drizzle ORM, com migrações em `drizzle/` |
 | Relatórios | @react-pdf/renderer (PDF) e ExcelJS (planilha .xlsx), gerados num Route Handler |
 | Testes | Vitest (regras de cálculo, datas, permissões e validações) |
 
@@ -53,6 +229,7 @@ Os alunos, aulas e notas do seed são inventados. Dados reais de alunos (menores
 | `npm test` | Testes das regras com Vitest |
 | `npm run db:generate` | Gera uma migração depois de mudar `schema.ts` |
 | `npm run db:studio` | Abre o Drizzle Studio para ver o banco |
+| `npm run db:importar` / `npm run db:frequencia` | Importa alunos e frequência ([Importar planilhas](#importar-planilhas)) |
 
 ## Estrutura
 
@@ -78,10 +255,13 @@ src/
 │  ├─ queries/           leituras (só servidor)
 │  ├─ actions/           Server Actions de escrita
 │  └─ relatorios/        montagem dos PDFs e das planilhas
+├─ assets/               logo do programa
 ├─ lib/                  validations/ (Zod), permissoes.ts, calculos.ts, datas.ts
 └─ proxy.ts              redireciona para /login quem não tem cookie de sessão
 drizzle/                 migrações SQL (estrutura, regras e views)
-scripts/seed.ts          dados de exemplo
+scripts/                 seed.ts (dados de exemplo) e importadores de planilha
+ops/backup/              backup diário, teste de restauração e guia
+docs/                    decisões de hospedagem e registro de restaurações
 tests/                   testes com Vitest
 ```
 
@@ -112,33 +292,41 @@ Três camadas: o `proxy.ts` confere se existe cookie; o layout `(app)` lê a ses
 | Relatórios | Listas de frequência em PDF (uma página por aula, no modelo da UFMA), resumo da turma e notas em planilha, boletim individual em PDF, com filtro de turma e período | Tutor e Admin |
 | Histórico | Quem criou, alterou ou excluiu o quê, quando, com o valor anterior | Admin |
 
-### CRUD exigido pelo trabalho
+## Importar planilhas
 
-| Entidade | Cadastrar | Listar | Editar | Excluir |
-| --- | --- | --- | --- | --- |
-| Aluno | `/alunos/novo` | `/alunos` | `/alunos/[id]/editar` e mudar de nível | Desligar, com motivo e data. Nada é apagado, e o aluno pode ser reativado |
-| Aula | `/chamada` | `/chamada` | Diálogo na lista | Exclusão real, só sem chamada lançada |
-| Simulado | `/notas` | `/notas` | Diálogo na lista | Exclusão real, só sem notas lançadas |
+Os dois comandos leem o arquivo de fora do repositório, não mostram nomes na tela e **só conferem**: para gravar, repita com `--gravar`. Tudo é gravado de uma vez ou nada é, no nome do administrador informado em `--admin`.
 
-## Entrega 4: como cada item foi atendido
+```bash
+npm run db:importar -- "/caminho/alunos.xlsx" --inicio 2026-09-21 --admin email@do-admin
+npm run db:frequencia -- "/caminho/frequencia-nivel-1.csv" --ano 2026 --admin email@do-admin
+```
 
-| Item do enunciado | Onde está |
+| Comando | Formato esperado |
 | --- | --- |
-| Aplicação web funcional | Todas as telas leem e gravam no PostgreSQL |
-| Interface responsiva | Menu no topo rola de lado no celular; tabelas rolam dentro do cartão; chamada com botões de 40 px |
-| Autenticação com Better Auth | `src/server/auth.ts`, `/api/auth/[...all]`, telas de login e cadastro |
-| Proteção de páginas e funcionalidades | `proxy.ts`, layout `(app)` e `exigirPapel()` em cada query, Server Action e Route Handler |
-| Server e Client Components | Páginas e cartões no servidor; formulários, grades, diálogos e filtros com `"use client"` |
-| Integração com PostgreSQL | Drizzle ORM, 14 tabelas, restrições `check`, `unique`, `exclude` e 3 views |
-| Operações CRUD | Tabela acima |
-| Validação dos formulários | Zod no navegador (React Hook Form) e de novo na Server Action, com erro embaixo do campo |
-| Feedback de carregamento, sucesso e erro | `loading.tsx` com Skeleton, botões "Salvando…", toasts do Sonner, `error.tsx` e estados vazios |
+| `db:importar` (alunos) | `.xlsx` com uma aba: nome na coluna B e "VOLUNTÁRIO" ou a fundação na C, com linhas "NÍVEL 1", "NÍVEL 2" e "NÍVEL 3" separando os grupos |
+| `db:frequencia` (um nível por arquivo) | `.csv` com nome na coluna B, vínculo na C e uma coluna por data (dd/mm). `P` = presente, `FJ` = falta justificada, vazio = falta |
 
-## Decisões em relação à Entrega 2
+- **Recusa duplicados:** alunos que já existem, ou aulas do nível já criadas nas mesmas datas.
+- **Ano escolar:** entra vazio e precisa ser preenchido em *Alunos → Editar*.
+- **Data sem nenhuma marcação** é tratada como dia sem aula.
+- **Datas erradas na planilha:** `--ignorar 27/10,31/11` deixa de fora; `--corrigir 04/12=05/12` troca.
+- **Disciplina de cada aula:** sai do quadro de horários abaixo, que está no código (`scripts/importar-frequencia.ts`). Se o horário mudar, atualize lá.
 
-- **Rotas:** seguem o protótipo de telas mais recente (Início, Chamada, Notas, Alunos, Relatórios). `/aulas/[id]/chamada` virou `/chamada/[id]`, e `/simulados/[id]/resultados` virou `/notas/[id]`.
-- **Faltou no simulado:** o protótipo novo diz que o aluno "fica com nota zero". A view `v_desempenho_aluno` já conta assim. Na Entrega 2 ele ficava fora da média; falta confirmar com o cliente.
-- **`cacheComponents` desligado:** com essa opção, toda leitura de sessão precisa ficar atrás de `<Suspense>`. Sem ela, as páginas que leem a sessão e o banco são renderizadas a cada requisição, o que deixa a autenticação mais simples de seguir.
+| | Segunda | Terça | Quarta | Quinta | Sábado |
+| --- | --- | --- | --- | --- | --- |
+| Nível 1 | Geometria | Teoria dos Números | Álgebra | | Combinatória |
+| Nível 2 | Álgebra | Geometria | Teoria dos Números | | Combinatória |
+| Nível 3 | Teoria dos Números | Álgebra | Geometria | Combinatória | |
+
+Os comandos usam o banco do `.env`, que deve ser o local. Ensaie nele primeiro. Para produção, faça um backup e use o endereço direto do Neon, como em [Publicar uma mudança](#publicar-uma-mudança).
+
+## Limites conhecidos
+
+- **Falta justificada só entra pela importação.** A tela de chamada tem apenas presente e falta. **Salvar de novo uma chamada com falta justificada a transforma em falta comum**, a menos que o aluno seja marcado como presente.
+- **Aula com chamada não é excluída pela tela**, nem simulado com notas. A chamada e as notas podem ser corrigidas.
+- **Não há envio de e-mail.** Quem esquece a senha pede a um administrador, em *Usuários → Redefinir senha*. Um administrador não redefine a própria: mantenha pelo menos dois.
+- **Nome do professor** não tem tela: fica na coluna `disciplina.professor` do banco.
+- **Limite de tentativas de login** é contado em cada instância do servidor, então é mais fraco do que um limite único.
 
 ---
 
@@ -270,7 +458,7 @@ erDiagram
   ALUNO {
     integer id PK
     text nome
-    enum ano_escolar "6ef a 3em"
+    enum ano_escolar "6ef a 3em, vazio se importado"
     boolean bolsista
     text fundacao "opcional"
     enum situacao "ativo ou desligado"
@@ -383,7 +571,7 @@ erDiagram
 | `v_desempenho_aluno` | aluno e simulado, com total (0 a 40), nota (total ÷ 4) e pontos por área | Média, ficha, notas e boletim |
 | `v_alertas` | alerta de aluno ativo | Início e filtro "Precisa de atenção" |
 
-`v_alertas` calcula dois alertas: frequência abaixo de 75% e 2 simulados seguidos sem fazer. Os alertas de "semana perdida" e de "queda do nível numa área", previstos na Entrega 2, ainda não foram implementados.
+`v_alertas` calcula dois alertas: frequência abaixo de 75% e 2 simulados seguidos sem fazer. Outros dois foram planejados e ainda não existem: "semana perdida" e "queda do nível numa área".
 
 ## 4. Autenticação
 
@@ -401,7 +589,7 @@ stateDiagram-v2
   Desativado --> Administrador: Admin reativa
 ```
 
-O primeiro Administrador vem do `npm run db:seed`, nunca da tela. O papel é gravado no servidor: o formulário de cadastro não envia papel, e o plugin `admin` do Better Auth cria a conta com `defaultRole: "pendente"`.
+O primeiro Administrador nunca vem da tela: no computador ele é criado pelo `npm run db:seed`; em produção, a pessoa se cadastrou e foi promovida uma vez por SQL, no painel do Neon. O papel é gravado no servidor: o formulário de cadastro não envia papel, e o plugin `admin` do Better Auth cria a conta com `defaultRole: "pendente"`.
 
 ### Login e proteção de uma página
 
@@ -534,5 +722,5 @@ Os componentes de cliente ficam nas folhas da árvore. Eles recebem os dados pro
 | Tipo | Ferramenta | O que cobre |
 | --- | --- | --- |
 | Unidade | Vitest (`npm test`, 18 testes) | Nota (27/40 = 6,8), meta de 75%, fuso de Fortaleza, tabela de permissões e esquemas Zod |
-| Banco | Script SQL da Entrega 2 | Restrições e views: níveis sobrepostos, aula repetida, pontos fora de 0 a 10, exclusão com lançamentos |
-| Ponta a ponta | Playwright, durante o desenvolvimento | Login e cadastro, chamada, notas, CRUD, relatórios, permissões de Tutor e de conta pendente, celular a 390 px |
+| Banco restaurado | `ops/backup/verificar.sql`, todo dia | Tabelas, views, regra de níveis sobrepostos, níveis, disciplinas e administrador ativo |
+| Ponta a ponta | Playwright, durante o desenvolvimento (os testes não estão no repositório) | Login e cadastro, chamada, notas, CRUD, relatórios, permissões de Tutor e de conta pendente, celular a 390 px |

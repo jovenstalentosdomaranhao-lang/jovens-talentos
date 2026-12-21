@@ -25,7 +25,7 @@ describe("datas no fuso de Fortaleza (RNF07)", () => {
   it("dia por extenso", () => expect(diaPorExtenso("2026-12-02")).toBe("Quarta, 2 de dezembro"));
 });
 
-describe("permissões (seção 6.2 da Entrega 2)", () => {
+describe("permissões", () => {
   it("tutor faz chamada e lança notas", () => { expect(pode("tutor", "fazerChamada")).toBe(true); expect(pode("tutor", "lancarNotas")).toBe(true); });
   it("tutor não cadastra aluno nem gerencia usuários", () => { expect(pode("tutor", "gerenciarAlunos")).toBe(false); expect(pode("tutor", "gerenciarUsuarios")).toBe(false); });
   it("conta pendente não faz nada", () => expect(pode("pendente", "verRelatorios")).toBe(false));
