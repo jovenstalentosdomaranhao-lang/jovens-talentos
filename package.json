@@ -14,7 +14,8 @@
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",
-    "db:importar": "tsx --conditions=react-server scripts/importar-alunos.ts"
+    "db:importar": "tsx --conditions=react-server scripts/importar-alunos.ts",
+    "db:frequencia": "tsx --conditions=react-server scripts/importar-frequencia.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
